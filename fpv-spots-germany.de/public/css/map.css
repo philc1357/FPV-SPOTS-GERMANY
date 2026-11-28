@@ -348,6 +348,9 @@ body.spot-placing #mapLegend { display: none; }
     100% { box-shadow: 0 0 0 0   rgba(47, 128, 237, 0);    }
 }
 
+/* Hinweis-Toast der Standortabfrage: ueber Karte und Kontrollen */
+.location-toast-wrap { z-index: 1200; }
+
 /* Vorschau-Marker fuer den gerade gesetzten, noch nicht gespeicherten
    Spot – gleiche Formensprache wie der Standort-Marker, in der Akzentfarbe. */
 .new-spot-marker {

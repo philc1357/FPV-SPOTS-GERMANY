@@ -195,6 +195,19 @@ if (!empty($_SESSION['spot_error'])) {
 </div>
 <?php endif; ?>
 
+<!-- ============================================================
+     Toast: Hinweise zur Standortabfrage (Text setzt location.js)
+============================================================ -->
+<div class="location-toast-wrap position-fixed top-0 start-50 translate-middle-x p-3">
+    <div id="locationToast" class="toast align-items-center text-bg-dark border-0" role="status" aria-live="polite" aria-atomic="true">
+        <div class="d-flex">
+            <div class="toast-body"></div>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto"
+                    data-bs-dismiss="toast" aria-label="Schliessen"></button>
+        </div>
+    </div>
+</div>
+
 <?php include __DIR__ . '/public/includes/login_modal.php'; ?>
 <?php include __DIR__ . '/public/includes/register_modal.php'; ?>
 
