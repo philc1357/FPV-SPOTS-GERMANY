@@ -4,8 +4,17 @@ declare(strict_types=1);
 // Discord-Webhook – neue Spots im Community-Discord ankündigen
 //
 // Ablauf: Spot wird angelegt (spot_submit.php oder POST /api/spots.php)
-// -> discord_notify_new_spot_deferred() -> nach dem Ende der Antwort
-// Bundesland ermitteln und ein Embed an den Webhook schicken.
+// -> Bundesland wird dort synchron ermittelt (refresh_spot_bundesland)
+// -> discord_notify_new_spot() schickt ein Embed an den Webhook.
+//
+// Bewusst SYNCHRON vor dem Redirect: Die frühere Variante lief erst
+// nach dem Request-Ende (register_shutdown_function +
+// fastcgi_finish_request). Auf dem Shared Hosting wurde dieser Teil
+// nicht ausgeführt – weder Bundesland noch Discord kamen an (Nov. 2026).
+// Die knappen Timeouts unten halten die Wartezeit für den Nutzer klein.
+//
+// Die Admin-Wartungsseite (/wartung.php) nutzt discord_notify_new_spot()
+// außerdem zum Nachmelden einzelner Spots.
 //
 // "Best effort" wie push.php: fehlt die Konfiguration oder ist
 // Discord nicht erreichbar, wird nur geloggt – die Spot-Anlage
@@ -15,8 +24,6 @@ declare(strict_types=1);
 //   DISCORD_WEBHOOK_URL  Webhook-URL aus den Discord-Kanaleinstellungen
 //   APP_BASE_URL         eigene Origin für Links und Bild-URLs
 // =============================================================
-
-require_once __DIR__ . '/bundesland.php';
 
 // -------------------------------------------------------------
 // Darstellung
@@ -46,6 +53,8 @@ function discord_webhook_url(): string
 {
     $url = trim((string)($_ENV['DISCORD_WEBHOOK_URL'] ?? ''));
     if ($url === '') {
+        // Sonst bricht der Versand still ab und niemand merkt es
+        error_log('discord.php: DISCORD_WEBHOOK_URL nicht gesetzt');
         return '';
     }
     if (!preg_match('#^https://(discord\.com|discordapp\.com)/api/webhooks/\d{1,25}/[A-Za-z0-9_-]{1,100}$#', $url)) {
@@ -162,8 +171,8 @@ function discord_send(string $webhookUrl, array $payload): bool
         CURLOPT_POST           => true,
         CURLOPT_POSTFIELDS     => $json,
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_CONNECTTIMEOUT => 3,
-        CURLOPT_TIMEOUT        => 5,
+        CURLOPT_CONNECTTIMEOUT => 2,
+        CURLOPT_TIMEOUT        => 4,
         CURLOPT_FOLLOWLOCATION => false,
         CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
     ]);
@@ -184,20 +193,23 @@ function discord_send(string $webhookUrl, array $payload): bool
 }
 
 /**
- * Kündigt einen neuen Spot im Discord an. Wirft nie.
- * Ermittelt vorher das Bundesland (schreibt es auch in spots.bundesland).
+ * Kündigt einen Spot im Discord an. Wirft nie.
+ * Das Bundesland wird nur gelesen – ermittelt wird es beim Anlegen
+ * bzw. über den Backfill, nicht hier (Nominatim: max. 1 req/s).
+ *
+ * @return bool true, wenn Discord den Post angenommen hat
  */
-function discord_notify_new_spot(PDO $pdo, int $spotId): void
+function discord_notify_new_spot(PDO $pdo, int $spotId): bool
 {
     $webhookUrl = discord_webhook_url();
     if ($webhookUrl === '' || $spotId <= 0) {
-        return;
+        return false;
     }
 
     try {
         $stmt = $pdo->prepare(
-            'SELECT s.name, s.description, s.latitude, s.longitude, s.spot_type,
-                    s.difficulty, s.bundesland, u.username
+            'SELECT s.name, s.description, s.spot_type, s.difficulty,
+                    s.bundesland, u.username
                FROM spots s
                JOIN users u ON u.id = s.user_id
               WHERE s.id = ?'
@@ -205,18 +217,7 @@ function discord_notify_new_spot(PDO $pdo, int $spotId): void
         $stmt->execute([$spotId]);
         $spot = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$spot) {
-            return;
-        }
-
-        // Region direkt beim Anlegen ermitteln (sonst erst per Cron)
-        if (empty($spot['bundesland'])) {
-            $lat = (float)$spot['latitude'];
-            $lng = (float)$spot['longitude'];
-            if (refresh_spot_bundesland($pdo, $spotId, $lat, $lng)) {
-                $re = $pdo->prepare('SELECT bundesland FROM spots WHERE id = ?');
-                $re->execute([$spotId]);
-                $spot['bundesland'] = (string)($re->fetchColumn() ?: '');
-            }
+            return false;
         }
 
         // Titelbild: Highlight Platz 1, sonst das neueste Foto
@@ -231,35 +232,9 @@ function discord_notify_new_spot(PDO $pdo, int $spotId): void
         $imageFile = is_string($imageFile) ? $imageFile : null;
 
         $payload = discord_build_spot_payload($spotId, $spot, $imageFile, discord_base_url());
-        discord_send($webhookUrl, $payload);
+        return discord_send($webhookUrl, $payload);
     } catch (Throwable $e) {
         error_log('discord.php: ' . $e->getMessage());
+        return false;
     }
-}
-
-/**
- * Wie discord_notify_new_spot(), aber erst nach dem Ende des Requests.
- * Unter PHP-FPM ist die Antwort (Redirect/JSON) dann schon beim Nutzer,
- * bevor Nominatim und Discord angefragt werden. Unter mod_php (lokaler
- * Docker-Container) gibt es fastcgi_finish_request() nicht – dort läuft
- * der Versand am Request-Ende mit (max. ~13 s bei Totalausfall).
- */
-function discord_notify_new_spot_deferred(PDO $pdo, int $spotId): void
-{
-    if (discord_webhook_url() === '' || $spotId <= 0) {
-        return;
-    }
-
-    register_shutdown_function(static function () use ($pdo, $spotId): void {
-        ignore_user_abort(true);
-        // Session-Sperre lösen: sonst wartet die Folgeseite (Redirect-Ziel)
-        // auf den Versand, weil sie dieselbe Session öffnet.
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            session_write_close();
-        }
-        if (function_exists('fastcgi_finish_request')) {
-            fastcgi_finish_request();
-        }
-        discord_notify_new_spot($pdo, $spotId);
-    });
 }

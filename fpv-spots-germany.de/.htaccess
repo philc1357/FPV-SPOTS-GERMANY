@@ -176,6 +176,10 @@ RewriteCond %{REQUEST_URI} ^/([a-zA-Z0-9_-]+\.php)$ [NC]
 RewriteCond %{DOCUMENT_ROOT}/public/php/legal/%1 -f
 RewriteRule ^([a-zA-Z0-9_-]+\.php)$ public/php/legal/$1 [L,QSA]
 
+RewriteCond %{REQUEST_URI} ^/([a-zA-Z0-9_-]+\.php)$ [NC]
+RewriteCond %{DOCUMENT_ROOT}/public/php/admin/%1 -f
+RewriteRule ^([a-zA-Z0-9_-]+\.php)$ public/php/admin/$1 [L,QSA]
+
 # Umami-Sammelendpunkt: /api/send → public/php/api/umami_send.php
 # Eigene Regel, weil die allgemeine API-Regel unten eine .php-Endung
 # verlangt. Der Pfad muss genau so heißen: der Tracker hängt /api/send

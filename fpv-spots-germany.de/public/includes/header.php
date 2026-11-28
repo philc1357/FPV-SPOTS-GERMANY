@@ -163,6 +163,9 @@ $hasAnyNotifications   = $hasUnseenNotifications || $hasKritikNotification || $h
                 <?php endif; ?>
                 <li><a class="dropdown-item" href="/neuigkeiten.php">Community Updates</a></li>
                 <li><a class="dropdown-item" href="/updates.php">Website Updates</a></li>
+                <?php if (!empty($_SESSION['is_admin'])): ?>
+                    <li><a class="dropdown-item" href="/wartung.php"><i class="bi bi-tools me-1"></i> Wartung</a></li>
+                <?php endif; ?>
                 <li><hr class="dropdown-divider"></li>
                 <li><a class="dropdown-item" href="/kontakt.php">Kontakt</a></li>
                 <li><a class="dropdown-item" href="/nutzungsbedingungen.php">Nutzungsbedingungen</a></li>

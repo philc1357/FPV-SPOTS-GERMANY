@@ -42,59 +42,30 @@ foreach ($argv as $arg) {
     }
 }
 
-$stmt = $pdo->prepare(
-    "SELECT id, latitude, longitude, name
-       FROM spots
-      WHERE bundesland_checked_at IS NULL
-      ORDER BY id ASC
-      LIMIT ?"
-);
-$stmt->bindValue(1, $limit, PDO::PARAM_INT);
-$stmt->execute();
-$spots = $stmt->fetchAll();
-
-if (!$spots) {
+// Schleife inkl. Drosselung liegt in core/bundesland.php, damit die
+// Admin-Wartungsseite (/wartung.php) dieselbe Logik nutzt.
+if (count_spots_without_bundesland($pdo) === 0) {
     echo "Nichts zu tun – bei allen Spots ist das Bundesland ermittelt.\n";
     exit(0);
 }
 
-echo 'Zu pruefen: ' . count($spots) . " Spot(s)\n\n";
+echo "Pruefe bis zu $limit Spot(s) ...\n\n";
 
 $ok = 0;
 $leer = 0;
 $failed = 0;
-$letzter = array_key_last($spots);
 
-foreach ($spots as $i => $spot) {
-    $id = (int) $spot['id'];
-    printf('  #%-5d %-40s ', $id, mb_substr((string) $spot['name'], 0, 40));
-
-    $start = microtime(true);
-    $done  = refresh_spot_bundesland($pdo, $id, (float) $spot['latitude'], (float) $spot['longitude']);
-    $ms    = (int) round((microtime(true) - $start) * 1000);
-
-    if ($done) {
-        // Zurueckgelesen statt aus der Funktion gereicht: so steht in
-        // der Ausgabe wirklich das, was in der Datenbank gelandet ist.
-        $wert = $pdo->prepare('SELECT bundesland FROM spots WHERE id = ?');
-        $wert->execute([$id]);
-        $name = $wert->fetchColumn();
-
-        if (is_string($name) && $name !== '') {
-            $ok++;
-            printf("OK  %s (%d ms)\n", $name, $ms);
-        } else {
-            $leer++;
-            printf("OK  ausserhalb Deutschlands (%d ms)\n", $ms);
-        }
+foreach (backfill_spot_bundesland($pdo, $limit) as $r) {
+    printf('  #%-5d %-40s ', $r['id'], mb_substr($r['name'], 0, 40));
+    if ($r['status'] === 'ok') {
+        $ok++;
+        printf("OK  %s (%d ms)\n", $r['bundesland'], $r['ms']);
+    } elseif ($r['status'] === 'leer') {
+        $leer++;
+        printf("OK  ausserhalb Deutschlands (%d ms)\n", $r['ms']);
     } else {
         $failed++;
-        printf("FEHLER (%d ms) – bleibt ungeprueft\n", $ms);
-    }
-
-    // Pause nur zwischen den Spots, nicht nach dem letzten
-    if ($i !== $letzter) {
-        usleep(NOMINATIM_MIN_INTERVAL_US);
+        printf("FEHLER (%d ms) – bleibt ungeprueft\n", $r['ms']);
     }
 }
 

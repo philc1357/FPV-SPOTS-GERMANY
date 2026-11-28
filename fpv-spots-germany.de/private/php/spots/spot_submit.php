@@ -9,6 +9,7 @@ require_once __DIR__ . "/../core/auth_check.php"; // Remember-Me, Session-Freshn
 require_once __DIR__ . '/../core/db.php';
 require_once __DIR__ . '/youtube_helper.php';
 require_once __DIR__ . '/../core/geozones.php';
+require_once __DIR__ . '/../core/bundesland.php';
 require_once __DIR__ . '/upload_helper.php';
 require_once __DIR__ . '/highlight_helper.php';
 require_once __DIR__ . '/../core/discord.php';
@@ -225,15 +226,22 @@ try {
     setcookie('legend_diffs', implode(',', $legendDiffs), $legendCookieOpts);
 
     // -------------------------------------------------------------
-    // DIPUL-Zonencheck fuer den neuen Spot
+    // DIPUL-Zonencheck und Bundesland fuer den neuen Spot
     //
     // Synchron, weil der Ersteller das Ergebnis sofort sehen soll.
     // Faellt die DFS aus, bleibt zones_checked_at NULL – die Detailseite
     // zeigt dann "noch nicht geprueft" (bewusst KEINE Entwarnung) und
     // refresh_spot_zones.php holt den Check per Cron nach.
+    //
+    // Dasselbe fuer das Bundesland (Nominatim, 3 s Timeout): bei einem
+    // Ausfall bleibt bundesland_checked_at NULL, nachgetragen wird ueber
+    // /wartung.php bzw. refresh_spot_bundesland.php. Synchron und nicht
+    // nach Request-Ende, weil das Shared Hosting dort nichts mehr
+    // ausfuehrt. Beide Funktionen fangen ihre Fehler selbst ab.
     // -------------------------------------------------------------
     if ($newSpotId > 0) {
         refresh_spot_zones($pdo, $newSpotId, (float)$lat, (float)$lng);
+        refresh_spot_bundesland($pdo, $newSpotId, (float)$lat, (float)$lng, 3);
     }
 
 } catch (PDOException $e) {
@@ -279,8 +287,9 @@ if ($photoCount > 0) {
     }
 }
 
-// Neuen Spot im Discord ankündigen (nach Request-Ende, best effort)
-discord_notify_new_spot_deferred($pdo, $newSpotId);
+// Neuen Spot im Discord ankündigen (synchron, best effort – nach dem
+// Foto-Upload, damit das Titelbild im Embed landet)
+discord_notify_new_spot($pdo, $newSpotId);
 
 // Immer zur neuen Spot-Seite
 header('Location: /spot_detail.php?id=' . $newSpotId);

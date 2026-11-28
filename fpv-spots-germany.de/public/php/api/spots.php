@@ -14,6 +14,7 @@ require_once __DIR__ . "/../../../private/php/core/auth_check.php"; // Remember-
 
 // Datenbankverbindung (von public/php/api/ → 3 Ebenen hoch → ressources/ → private/php/)
 require_once __DIR__ . '/../../../private/php/core/db.php';
+require_once __DIR__ . '/../../../private/php/core/bundesland.php';
 require_once __DIR__ . '/../../../private/php/core/discord.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -165,6 +166,10 @@ if ($method === 'POST') {
 
         $spotId = (int)$pdo->lastInsertId();
 
+        // Bundesland synchron ermitteln (Nominatim, 3 s Timeout). Bei
+        // einem Ausfall bleibt bundesland_checked_at NULL -> /wartung.php
+        refresh_spot_bundesland($pdo, $spotId, $lat, $lng, 3);
+
         // Neu angelegten Spot mit Username zurückgeben
         $stmt = $pdo->prepare(
             "SELECT s.id, s.user_id, s.name, s.description,
@@ -177,8 +182,8 @@ if ($method === 'POST') {
         $stmt->execute([$spotId]);
         $spot = $stmt->fetch();
 
-        // Neuen Spot im Discord ankündigen (nach Request-Ende, best effort)
-        discord_notify_new_spot_deferred($pdo, $spotId);
+        // Neuen Spot im Discord ankündigen (synchron, best effort)
+        discord_notify_new_spot($pdo, $spotId);
 
         http_response_code(201);
         echo json_encode($spot, JSON_UNESCAPED_UNICODE);

@@ -108,7 +108,7 @@ function bundesland_http_json(string $url, int $timeout = 8): ?array
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_TIMEOUT        => $timeout,
-        CURLOPT_CONNECTTIMEOUT => 4,
+        CURLOPT_CONNECTTIMEOUT => min(4, $timeout),
         CURLOPT_FOLLOWLOCATION => false,
         CURLOPT_USERAGENT      => NOMINATIM_USER_AGENT,
         CURLOPT_HTTPHEADER     => ['Accept: application/json'],
@@ -183,8 +183,11 @@ function bundesland_aus_adresse(array $address): ?string
  *                         daraus NICHT "kein Bundesland" ableiten,
  *                         sonst gilt ein Dienstausfall dauerhaft
  *                         als geprueft und wird nie nachgeholt
+ *
+ * $timeout: Gesamt-Timeout in Sekunden. Beim Anlegen eines Spots
+ * knapp (der Nutzer wartet), im Backfill grosszuegiger.
  */
-function bundesland_fetch(float $lat, float $lon): ?array
+function bundesland_fetch(float $lat, float $lon, int $timeout = 8): ?array
 {
     // Ausserhalb der Deutschland-Box gibt es nichts zu fragen. Spart
     // den Request und markiert den Spot trotzdem als geprueft, damit
@@ -205,7 +208,7 @@ function bundesland_fetch(float $lat, float $lon): ?array
         'accept-language' => 'de',
     ], '', '&', PHP_QUERY_RFC3986);
 
-    $daten = bundesland_http_json($url);
+    $daten = bundesland_http_json($url, $timeout);
     if ($daten === null) {
         return null;
     }
@@ -243,9 +246,9 @@ function bundesland_fetch(float $lat, float $lon): ?array
  *
  * @return bool true, wenn geprueft und gespeichert wurde
  */
-function refresh_spot_bundesland(PDO $pdo, int $spotId, float $lat, float $lon): bool
+function refresh_spot_bundesland(PDO $pdo, int $spotId, float $lat, float $lon, int $timeout = 8): bool
 {
-    $treffer = bundesland_fetch($lat, $lon);
+    $treffer = bundesland_fetch($lat, $lon, $timeout);
     if ($treffer === null) {
         return false;   // Backfill holt es spaeter nach
     }
@@ -259,4 +262,84 @@ function refresh_spot_bundesland(PDO $pdo, int $spotId, float $lat, float $lon):
     }
 
     return true;
+}
+
+
+// =============================================================
+// Backfill – Spots ohne Bundesland nachtragen
+//
+// Gemeinsame Schleife fuer das CLI-Skript
+// (maintenance/refresh_spot_bundesland.php) und die Admin-
+// Wartungsseite (/wartung.php). Gedrosselt auf eine Anfrage pro
+// NOMINATIM_MIN_INTERVAL_US, Pause nur zwischen zwei Spots.
+// =============================================================
+
+/**
+ * Traegt bei bis zu $limit Spots ohne bundesland_checked_at das
+ * Bundesland nach (aelteste zuerst).
+ *
+ * @return list<array{id:int, name:string, status:string, bundesland:?string, ms:int}>
+ *         status: 'ok' (zugeordnet), 'leer' (geprueft, kein deutsches
+ *         Bundesland) oder 'fehler' (Abruf fehlgeschlagen, bleibt offen)
+ */
+function backfill_spot_bundesland(PDO $pdo, int $limit): array
+{
+    $limit = max(1, min(200, $limit));
+
+    $stmt = $pdo->prepare(
+        'SELECT id, latitude, longitude, name
+           FROM spots
+          WHERE bundesland_checked_at IS NULL
+          ORDER BY id ASC
+          LIMIT ?'
+    );
+    $stmt->bindValue(1, $limit, PDO::PARAM_INT);
+    $stmt->execute();
+    $spots = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    $wert    = $pdo->prepare('SELECT bundesland FROM spots WHERE id = ?');
+    $result  = [];
+    $letzter = array_key_last($spots);
+
+    foreach ($spots as $i => $spot) {
+        $id    = (int) $spot['id'];
+        $start = microtime(true);
+        $done  = refresh_spot_bundesland($pdo, $id, (float) $spot['latitude'], (float) $spot['longitude']);
+        $ms    = (int) round((microtime(true) - $start) * 1000);
+
+        $status = 'fehler';
+        $name   = null;
+        if ($done) {
+            // Zurueckgelesen statt aus der Funktion gereicht: so steht im
+            // Ergebnis wirklich das, was in der Datenbank gelandet ist.
+            $wert->execute([$id]);
+            $gelesen = $wert->fetchColumn();
+            if (is_string($gelesen) && $gelesen !== '') {
+                $status = 'ok';
+                $name   = $gelesen;
+            } else {
+                $status = 'leer';
+            }
+        }
+
+        $result[] = [
+            'id'         => $id,
+            'name'       => (string) $spot['name'],
+            'status'     => $status,
+            'bundesland' => $name,
+            'ms'         => $ms,
+        ];
+
+        if ($i !== $letzter) {
+            usleep(NOMINATIM_MIN_INTERVAL_US);
+        }
+    }
+
+    return $result;
+}
+
+/** Anzahl der Spots, deren Bundesland noch nie ermittelt wurde. */
+function count_spots_without_bundesland(PDO $pdo): int
+{
+    return (int) $pdo->query('SELECT COUNT(*) FROM spots WHERE bundesland_checked_at IS NULL')->fetchColumn();
 }
