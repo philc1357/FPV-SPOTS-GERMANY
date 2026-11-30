@@ -77,8 +77,14 @@ declare(strict_types=1);
     // 7. Update durchführen
     if (!isset($error)) {
         try {
+            // Adresse und offene Reset-Links gemeinsam ändern: Ein Link im
+            // alten Postfach darf danach nicht mehr einlösbar sein.
+            $pdo->beginTransaction();
             $stmt = $pdo->prepare("UPDATE users SET email = ? WHERE id = ?");
             $stmt->execute([$newEmail, $userId]);
+            $pdo->prepare("DELETE FROM password_reset_tokens WHERE user_id = ?")
+                ->execute([$userId]);
+            $pdo->commit();
 
             // Audit-Log schreiben
             $logSql = "INSERT INTO audit_logs (user_id, action, ip_address) VALUES (?, 'EMAIL_CHANGED', ?)";
@@ -87,6 +93,9 @@ declare(strict_types=1);
             $success = "E-Mail-Adresse erfolgreich geändert.";
 
         } catch (PDOException $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             $error = "Fehler beim Speichern. Bitte versuche es erneut.";
         }
     }

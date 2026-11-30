@@ -86,6 +86,8 @@ if (!function_exists('destroy_current_session')) {
 //    ab sofort als veraltet (siehe enforce_session_freshness)
 //  - alle Remember-Me-Tokens loeschen -> kein Auto-Login mehr
 //  - alle Geraete-Cookies (login_devices) entwerten
+//  - offene Reset-Links loeschen -> ein abgefangener Link ist nach
+//    der Passwortaenderung wertlos
 // -------------------------------------------------------------
 if (!function_exists('invalidate_all_user_sessions')) {
     function invalidate_all_user_sessions(PDO $pdo, int $userId): void
@@ -99,6 +101,9 @@ if (!function_exists('invalidate_all_user_sessions')) {
         // Bekannte Geräte vergessen: wer vor der Änderung Zugriff
         // hatte, soll nicht länger von der Kontosperre ausgenommen sein
         $pdo->prepare("DELETE FROM login_devices WHERE user_id = ?")
+            ->execute([$userId]);
+
+        $pdo->prepare("DELETE FROM password_reset_tokens WHERE user_id = ?")
             ->execute([$userId]);
     }
 }

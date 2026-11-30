@@ -5,6 +5,7 @@ require_once __DIR__ . "/../core/session_init.php";
 require_once __DIR__ . '/../core/db.php';
 require_once __DIR__ . '/../core/password_blacklist.php';
 require_once __DIR__ . '/../core/redirect.php';
+require_once __DIR__ . '/../core/rate_limit.php';
 
 function register_flash_redirect(string $type, string $msg, string $redirect, bool $reopen): void {
     $_SESSION['register_flash'] = ['type' => $type, 'msg' => $msg];
@@ -41,17 +42,6 @@ $pass1    = post_str('password_field1');
 $pass2    = post_str('password');
 
 $ip = client_ip();
-$rlStmt = $pdo->prepare(
-    "SELECT COUNT(*) FROM audit_logs
-     WHERE action IN ('REGISTER_SUCCESS','REGISTER_FAILED')
-       AND ip_address = ?
-       AND created_at > DATE_SUB(NOW(), INTERVAL 15 MINUTE)"
-);
-$rlStmt->execute([$ip]);
-if ((int)$rlStmt->fetchColumn() >= 5) {
-    http_response_code(429);
-    register_flash_redirect('danger', 'Zu viele Registrierungsversuche. Bitte warte 15 Minuten.', $redirectRaw, true);
-}
 
 if (empty($username) || empty($email) || empty($pass1) || empty($pass2)) {
     register_flash_redirect('danger', 'Bitte alle Felder ausfüllen.', $redirectRaw, true);
@@ -70,6 +60,60 @@ if (empty($username) || empty($email) || empty($pass1) || empty($pass2)) {
     register_flash_redirect('danger', 'Dieses Passwort ist zu häufig verwendet. Bitte wähle ein sichereres.', $redirectRaw, true);
 } elseif (post_str('terms') !== '1') {
     register_flash_redirect('danger', 'Bitte akzeptiere die Nutzungsbedingungen.', $redirectRaw, true);
+}
+
+// =============================================================
+// Rate-Limit: max. 5 Versuche in 15 Minuten und 10 in 24 Stunden
+// pro IP (IPv6: je /64)
+//
+// Die Meldung "bereits vergeben" verrät, ob eine E-Mail registriert
+// ist – das Tageslimit bremst das Durchprobieren von Adressen.
+// Prüfen und Verbuchen laufen unter Sperre und VOR dem INSERT, sonst
+// umgehen parallele Anfragen das Limit. Gezählt wird nur
+// REGISTER_ATTEMPT; Eingabefehler (oben) zählen nicht mit.
+// =============================================================
+function reserve_register_attempt(PDO $pdo, string $ip): bool
+{
+    [$ipSql, $ipParam] = rate_limit_ip_condition($ip);
+    $lock = 'register-ip|' . $ipParam;
+
+    if (!rate_limit_lock($pdo, $lock)) {
+        return false;
+    }
+
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT COUNT(*) AS per_day,
+                    COALESCE(SUM(created_at > DATE_SUB(NOW(), INTERVAL 15 MINUTE)), 0) AS per_quarter
+             FROM audit_logs
+             WHERE action = 'REGISTER_ATTEMPT'
+               AND $ipSql
+               AND created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)"
+        );
+        $stmt->execute([$ipParam]);
+        $count = $stmt->fetch();
+
+        if ((int)$count['per_quarter'] >= 5 || (int)$count['per_day'] >= 10) {
+            return false;
+        }
+
+        $pdo->prepare("INSERT INTO audit_logs (action, ip_address) VALUES ('REGISTER_ATTEMPT', ?)")
+            ->execute([$ip]);
+        return true;
+    } finally {
+        rate_limit_unlock($pdo, $lock);
+    }
+}
+
+try {
+    $attemptAllowed = reserve_register_attempt($pdo, $ip);
+} catch (PDOException $e) {
+    error_log('register_submit.php rate limit: ' . $e->getMessage());
+    register_flash_redirect('danger', 'Fehler beim Speichern.', $redirectRaw, true);
+}
+if (!$attemptAllowed) {
+    http_response_code(429);
+    register_flash_redirect('danger', 'Zu viele Registrierungsversuche. Bitte versuche es später erneut.', $redirectRaw, true);
 }
 
 $passwordHash = password_hash($pass1, PASSWORD_DEFAULT);

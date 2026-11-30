@@ -859,7 +859,9 @@ Alle Rate-Limits werden über Abfragen in der `audit_logs`- bzw. Aktions-Tabelle
 | Login fehlgeschlagen | 5 Versuche | 5 Minuten | IP |
 | Login fehlgeschlagen | 10 Versuche | 15 Minuten | Konto |
 | Registrierung | 5 Versuche | 15 Minuten | IP |
+| Registrierung | 10 Versuche | 24 Stunden | IP |
 | Passwort-Reset-Anfrage | 3 Anfragen | 5 Minuten | IP |
+| Passwort-Reset-Mail | 1 Mail | 10 Minuten | Konto |
 | Kontaktformular | 5 Einreichungen | 1 Stunde | E-Mail bzw. Nutzer |
 | Kontaktformular | 5 Einreichungen | 1 Stunde | IP (`CONTACT_SUBMITTED`) |
 | Foto-Upload | 50 Uploads (Admins frei) | 1 Stunde | Nutzer |
@@ -870,9 +872,13 @@ Alle Rate-Limits werden über Abfragen in der `audit_logs`- bzw. Aktions-Tabelle
 | Forenkommentare | 30 Kommentare | 1 Stunde | Nutzer |
 | DIPUL-Kachelabrufe (Cache-Miss) | 800 Kacheln | 1 Stunde | IP (gehasht, Dateizähler) |
 
+Login, Registrierung und Passwort-Reset zählen IPv6-Adressen je /64-Netz (`private/php/core/rate_limit.php`); gespeichert wird weiterhin die volle IP. Registrierung und Passwort-Reset prüfen und verbuchen unter einer DB-Sperre (`GET_LOCK`), damit parallele Anfragen das Limit nicht umgehen.
+
 ### User-Enumerierungs-Schutz
 
-Beim Passwort-Reset antwortet der Server immer mit derselben Erfolgsmeldung, unabhängig davon ob die angegebene E-Mail-Adresse existiert.
+Beim Passwort-Reset antwortet der Server immer mit derselben Erfolgsmeldung, unabhängig davon ob die angegebene E-Mail-Adresse existiert. Jede verbuchte Anfrage dauert mindestens 4 Sekunden (`RESET_MIN_SECONDS`), damit auch die Antwortzeit nichts verrät. Wird die Mindestdauer überschritten, steht das im Error-Log – dann die Konstante anheben.
+
+Die Registrierung meldet vergebene Adressen weiterhin („bereits vergeben“); das Durchprobieren ist dort nur über die IP-Limits gebremst.
 
 ### Soft-Delete bei Direktnachrichten
 
@@ -884,6 +890,7 @@ Sicherheitsrelevante Aktionen werden mit User-ID, IP-Adresse und Zeitstempel pro
 
 | Aktion | Auslöser |
 |--------|---------|
+| `REGISTER_ATTEMPT` | Registrierungsversuch mit gültigen Eingaben (Zähler für das IP-Rate-Limit) |
 | `REGISTER_SUCCESS` | Neue Registrierung |
 | `REGISTER_FAILED` | Fehlgeschlagener Registrierungsversuch |
 | `LOGIN_SUCCESS` | Erfolgreiche Anmeldung |

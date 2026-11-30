@@ -6,6 +6,7 @@ declare(strict_types=1);
     require_once __DIR__ . '/../core/db.php';
     require_once __DIR__ . '/../core/redirect.php';
     require_once __DIR__ . '/../core/login_devices.php';
+    require_once __DIR__ . '/../core/rate_limit.php';
 
     // =========================================================
     // Redirect-Ziel + Fehler-Rückweg
@@ -47,15 +48,16 @@ declare(strict_types=1);
         login_fail('Bitte Benutzername bzw. E-Mail und Passwort eingeben.', $redirect);
     }
 
-    // Brute-Force-Schutz: IP nach 5 Fehlversuchen in 5 Minuten sperren
+    // Brute-Force-Schutz: IP (IPv6: /64) nach 5 Fehlversuchen in 5 Minuten sperren
     $ip = client_ip();
+    [$ipSql, $ipParam] = rate_limit_ip_condition($ip);
     $stmt = $pdo->prepare(
         "SELECT COUNT(*) FROM audit_logs
          WHERE action = 'LOGIN_FAILED'
-           AND ip_address = ?
+           AND $ipSql
            AND created_at > DATE_SUB(NOW(), INTERVAL 5 MINUTE)"
     );
-    $stmt->execute([$ip]);
+    $stmt->execute([$ipParam]);
     if ((int)$stmt->fetchColumn() >= 5) {
         login_fail('Zu viele Fehlversuche. Bitte warte 5 Minuten.', $redirect);
     }
@@ -125,10 +127,16 @@ declare(strict_types=1);
             // Neuer CSRF-Token für die eingeloggte Session
             $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 
-            // Hash auf aktuelle Algorithmus-/Kosten-Einstellung anheben
+            // Hash auf aktuelle Algorithmus-/Kosten-Einstellung anheben.
+            // Nur wenn noch der geprüfte Hash gespeichert ist – sonst würde ein
+            // gleichzeitiger Reset mit dem alten Passwort überschrieben.
             if (password_needs_rehash($user['password_hash'], PASSWORD_DEFAULT)) {
-                $pdo->prepare("UPDATE users SET password_hash = ? WHERE id = ?")
-                    ->execute([password_hash($passwordInput, PASSWORD_DEFAULT), $userId]);
+                $pdo->prepare("UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?")
+                    ->execute([
+                        password_hash($passwordInput, PASSWORD_DEFAULT),
+                        $userId,
+                        $user['password_hash'],
+                    ]);
             }
 
             // Remember-Me-Token erstellen wenn Checkbox aktiv

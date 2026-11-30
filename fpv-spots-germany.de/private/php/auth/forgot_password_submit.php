@@ -6,6 +6,22 @@ declare(strict_types=1);
 require_once __DIR__ . "/../core/session_init.php";
 
 require_once __DIR__ . '/../core/db.php';
+require_once __DIR__ . '/../core/rate_limit.php';
+
+// =============================================================
+// Mindestdauer gegen Konto-Erkennung über die Antwortzeit
+//
+// Nur bei existierenden Konten wird eine Mail verschickt, und das
+// dauert messbar länger. Jede angenommene Anfrage wird deshalb auf
+// RESET_MIN_SECONDS aufgefüllt. Der SMTP-Timeout liegt knapp
+// darunter; er gilt je SMTP-Schritt, nicht für die ganze Sitzung.
+// Versand nach der Antwort scheidet aus: Das lief auf dem Shared
+// Hosting nicht zuverlässig (siehe core/discord.php).
+// =============================================================
+const RESET_MIN_SECONDS  = 4.0;
+const RESET_SMTP_TIMEOUT = 3;
+
+$startedAt = hrtime(true);
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Location: /forgot_password.php');
@@ -16,80 +32,164 @@ if (!csrf_valid(post_str('csrf_token'))) {
     die('CSRF-Fehler');
 }
 
-// Rate-Limit: max 3 Anfragen pro IP in 5 Minuten
-$ip = client_ip();
-$stmt = $pdo->prepare(
-    "SELECT COUNT(*) FROM audit_logs
-     WHERE action IN ('PASSWORD_RESET_REQUESTED', 'PASSWORD_RESET_THROTTLED')
-       AND ip_address = ?
-       AND created_at > DATE_SUB(NOW(), INTERVAL 5 MINUTE)"
-);
-$stmt->execute([$ip]);
-if ((int)$stmt->fetchColumn() >= 3) {
-    http_response_code(429);
-    $rateLimited = true;
-}
+// =============================================================
+// Limits prüfen und Anfrage SOFORT verbuchen
+//
+// Beides unter Sperre und vor dem Mailversand – sonst sehen
+// parallele Anfragen noch den alten Zählerstand und umgehen das
+// Limit (Mail-Flut). Reihenfolge immer IP vor Konto, damit sich
+// zwei Anfragen nicht gegenseitig blockieren.
+//
+//  - IP:    max. 3 Anfragen in 5 Minuten (IPv6: je /64)
+//  - Konto: max. 1 Reset-Mail in 10 Minuten. Gedrosselte Anfragen
+//           werden separat geloggt, damit das Zeitfenster ab der
+//           letzten verbuchten Mail zählt. Die Antwort bleibt
+//           identisch (keine User-Enumeration).
+//
+// Rückgabe: 'limited' (IP-Limit), 'invalid' (keine gültige Adresse),
+// 'send' (Mail verschicken) oder 'silent' (kein Konto bzw. gedrosselt)
+// =============================================================
+function reserve_reset_request(PDO $pdo, string $email, string $ip): string
+{
+    [$ipSql, $ipParam] = rate_limit_ip_condition($ip);
+    $ipLock = 'reset-ip|' . $ipParam;
 
-$email = trim(post_str('email'));
-
-if (!isset($rateLimited) && $email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
-    // User suchen
-    $stmt = $pdo->prepare("SELECT id FROM users WHERE email = ? LIMIT 1");
-    $stmt->execute([$email]);
-    $user = $stmt->fetch();
-
-    // Limit pro Konto: höchstens 1 Reset-Mail in 10 Minuten. Schützt das
-    // Postfach des Opfers vor Mail-Flut über viele IPs. Gedrosselte
-    // Anfragen werden separat geloggt, damit das Zeitfenster ab der
-    // letzten tatsächlich versendeten Mail zählt. Die Antwort nach
-    // außen bleibt identisch (keine User-Enumeration).
-    if ($user) {
-        $acctStmt = $pdo->prepare(
-            "SELECT COUNT(*) FROM audit_logs
-             WHERE action = 'PASSWORD_RESET_REQUESTED'
-               AND user_id = ?
-               AND created_at > DATE_SUB(NOW(), INTERVAL 10 MINUTE)"
-        );
-        $acctStmt->execute([$user['id']]);
-        if ((int)$acctStmt->fetchColumn() >= 1) {
-            $pdo->prepare("INSERT INTO audit_logs (user_id, action, ip_address) VALUES (?, 'PASSWORD_RESET_THROTTLED', ?)")
-                ->execute([$user['id'], $ip]);
-            $user = false;
-            $throttled = true;
-        }
+    if (!rate_limit_lock($pdo, $ipLock)) {
+        return 'limited';
     }
 
-    if ($user) {
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT COUNT(*) FROM audit_logs
+             WHERE action IN ('PASSWORD_RESET_REQUESTED', 'PASSWORD_RESET_THROTTLED')
+               AND $ipSql
+               AND created_at > DATE_SUB(NOW(), INTERVAL 5 MINUTE)"
+        );
+        $stmt->execute([$ipParam]);
+        if ((int)$stmt->fetchColumn() >= 3) {
+            return 'limited';
+        }
+
+        // Ungültige Eingaben werden nicht verbucht
+        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return 'invalid';
+        }
+
+        $log = $pdo->prepare("INSERT INTO audit_logs (user_id, action, ip_address) VALUES (?, ?, ?)");
+
+        $stmt = $pdo->prepare("SELECT id FROM users WHERE email = ? LIMIT 1");
+        $stmt->execute([$email]);
+        $userId = $stmt->fetchColumn();
+
+        if ($userId === false) {
+            // Auch bei nicht existierender E-Mail loggen (für das IP-Limit)
+            $log->execute([null, 'PASSWORD_RESET_REQUESTED', $ip]);
+            return 'silent';
+        }
+
+        $userId   = (int)$userId;
+        $acctLock = 'reset-user|' . $userId;
+        if (!rate_limit_lock($pdo, $acctLock)) {
+            $log->execute([$userId, 'PASSWORD_RESET_THROTTLED', $ip]);
+            return 'silent';
+        }
+
+        try {
+            $stmt = $pdo->prepare(
+                "SELECT COUNT(*) FROM audit_logs
+                 WHERE action = 'PASSWORD_RESET_REQUESTED'
+                   AND user_id = ?
+                   AND created_at > DATE_SUB(NOW(), INTERVAL 10 MINUTE)"
+            );
+            $stmt->execute([$userId]);
+            $throttled = (int)$stmt->fetchColumn() >= 1;
+
+            $log->execute([
+                $userId,
+                $throttled ? 'PASSWORD_RESET_THROTTLED' : 'PASSWORD_RESET_REQUESTED',
+                $ip,
+            ]);
+            return $throttled ? 'silent' : 'send';
+        } finally {
+            rate_limit_unlock($pdo, $acctLock);
+        }
+    } finally {
+        rate_limit_unlock($pdo, $ipLock);
+    }
+}
+
+// =============================================================
+// Token anlegen (Selector/Validator-Pattern)
+//
+// Die Nutzerzeile wird per E-Mail erneut und mit FOR UPDATE gelesen:
+// Ändert der Inhaber gerade seine Adresse, entsteht kein Token mehr
+// für das alte Postfach. Rückgabe: Reset-URL oder null.
+// =============================================================
+function create_reset_url(PDO $pdo, string $email): ?string
+{
+    // Abgelaufene Tokens aller User bereinigen
+    $pdo->exec("DELETE FROM password_reset_tokens WHERE expires_at < NOW()");
+
+    $selector  = bin2hex(random_bytes(16));
+    $validator = bin2hex(random_bytes(32));
+
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare("SELECT id FROM users WHERE email = ? LIMIT 1 FOR UPDATE");
+        $stmt->execute([$email]);
+        $userId = $stmt->fetchColumn();
+
+        if ($userId === false) {
+            $pdo->rollBack();
+            return null;
+        }
+
         // Alte Tokens löschen
-        $pdo->prepare("DELETE FROM password_reset_tokens WHERE user_id = ?")->execute([$user['id']]);
+        $pdo->prepare("DELETE FROM password_reset_tokens WHERE user_id = ?")->execute([$userId]);
 
-        // Abgelaufene Tokens aller User bereinigen
-        $pdo->exec("DELETE FROM password_reset_tokens WHERE expires_at < NOW()");
-
-        // Neuen Token erstellen (Selector/Validator-Pattern)
-        $selector  = bin2hex(random_bytes(16));
-        $validator = bin2hex(random_bytes(32));
         // Gültigkeit 1 Stunde – in SQL berechnet, da die DB in UTC und
         // PHP in Europe/Berlin läuft (PHP-date() wäre um 1–2 h verschoben)
-        $stmt = $pdo->prepare(
+        $pdo->prepare(
             "INSERT INTO password_reset_tokens (selector, validator_hash, user_id, expires_at)
              VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))"
-        );
-        $stmt->execute([
-            $selector,
-            hash('sha256', $validator),
-            $user['id'],
-        ]);
+        )->execute([$selector, hash('sha256', $validator), $userId]);
 
-        // Reset-Link erstellen
-        $resetUrl = "https://fpv-spots-germany.de/reset_password.php?selector="
-                  . urlencode($selector) . "&validator=" . urlencode($validator);
+        $pdo->commit();
+    } catch (PDOException $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+
+    return "https://fpv-spots-germany.de/reset_password.php?selector="
+         . urlencode($selector) . "&validator=" . urlencode($validator);
+}
+
+// =============================================================
+// Ablauf: verbuchen -> Token -> Mail -> auf Mindestdauer auffüllen
+// Fehler werden nur geloggt; die Antwort bleibt in jedem Fall gleich.
+// =============================================================
+$email = trim(post_str('email'));
+$ip    = client_ip();
+
+$decision = 'silent';
+
+try {
+    $decision = reserve_reset_request($pdo, $email, $ip);
+
+    if ($decision === 'limited') {
+        http_response_code(429);
+        $rateLimited = true;
+    } elseif ($decision === 'send') {
+        $resetUrl = create_reset_url($pdo, $email);
 
         // E-Mail senden
-        try {
+        if ($resetUrl !== null) {
             require_once __DIR__ . '/../core/mailer_info.php';
 
             $mailer->addAddress($email);
+            $mailer->Timeout = RESET_SMTP_TIMEOUT;
             $mailer->isHTML(true);
             $mailer->Subject = 'Passwort zurücksetzen – FPV Spots Germany';
             $mailer->Body = '
@@ -111,17 +211,22 @@ if (!isset($rateLimited) && $email !== '' && filter_var($email, FILTER_VALIDATE_
                              . "Dieser Link ist 1 Stunde gültig.";
 
             $mailer->send();
-        } catch (\Exception $e) {
-            error_log('forgot_password_submit.php mail error: ' . $e->getMessage());
         }
+    }
+} catch (\Throwable $e) {
+    error_log('forgot_password_submit.php error: ' . $e->getMessage());
+}
 
-        // Audit-Log
-        $pdo->prepare("INSERT INTO audit_logs (user_id, action, ip_address) VALUES (?, 'PASSWORD_RESET_REQUESTED', ?)")
-            ->execute([$user['id'], $ip]);
-    } elseif (!isset($throttled)) {
-        // Auch bei nicht-existierender E-Mail loggen (für Rate-Limiting)
-        $pdo->prepare("INSERT INTO audit_logs (user_id, action, ip_address) VALUES (NULL, 'PASSWORD_RESET_REQUESTED', ?)")
-            ->execute([$ip]);
+// Nur verbuchte Anfragen warten lassen. IP-Limit und ungültige Adressen
+// hängen nicht vom Konto ab – und da sie nicht gezählt werden, ließen sich
+// mit der Wartezeit sonst unbegrenzt PHP-Prozesse blockieren.
+if ($decision === 'send' || $decision === 'silent') {
+    $elapsed = (hrtime(true) - $startedAt) / 1e9;
+    if ($elapsed < RESET_MIN_SECONDS) {
+        usleep((int)round((RESET_MIN_SECONDS - $elapsed) * 1e6));
+    } else {
+        // Bewusst ohne E-Mail/User-ID – nur Hinweis, die Konstante anzuheben
+        error_log(sprintf('forgot_password_submit.php: Mindestdauer ueberschritten (%.2f s)', $elapsed));
     }
 }
 
