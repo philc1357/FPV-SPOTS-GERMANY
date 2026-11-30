@@ -8,6 +8,9 @@ $csrfToken = $csrfToken ?? '';
 require_once __DIR__ . '/../../private/php/core/track_visit.php';
 track_visit($pdo ?? null);
 
+// Einladungslink zum Community-Discord (DISCORD_INVITE_URL)
+require_once __DIR__ . '/../../private/php/core/discord.php';
+
 // Verbesserungsvorschläge bleiben separat (eigenes Cookie + Symbol)
 $hasUnseenSuggestions = false;
 if ($isLoggedIn && isset($pdo)) {
@@ -151,7 +154,7 @@ $hasAnyNotifications   = $hasUnseenNotifications || $hasKritikNotification || $h
                     <li><a class="dropdown-item" href="#" data-bs-toggle="modal" data-bs-target="#registerModal">Registrieren</a></li>
                 <?php endif; ?>
                 <li><hr class="dropdown-divider"></li>
-                <li><a class="dropdown-item" href="https://discord.gg/ukbPTt3Xf" target="_blank" rel="noopener noreferrer"><i class="bi bi-discord me-1"></i> Discord-Server</a></li>
+                <li><a class="dropdown-item" href="<?= htmlspecialchars(DISCORD_INVITE_URL, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer"><i class="bi bi-discord me-1"></i> Discord-Server</a></li>
                 <li><a class="dropdown-item" href="/hilfe.php">Anleitung</a></li>
                 <li><a class="dropdown-item" href="/forum.php">Forum</a></li>
                 <li><a class="dropdown-item" href="/kritik.php">Verbesserungsvorschläge<?php if ($hasKritikNotification): ?> <span id="suggestion-notify-link" class="text-warning fw-bold d-none" aria-label="Neue Aktivität bei Verbesserungsvorschlägen"><i class="bi bi-exclamation-circle-fill"></i></span><?php endif; ?></a></li>

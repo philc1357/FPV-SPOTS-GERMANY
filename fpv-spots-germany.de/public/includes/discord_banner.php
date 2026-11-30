@@ -4,8 +4,8 @@
    Wird von banners.js als Bootstrap-Modal eingeblendet, sobald
    cookie_consent gesetzt ist und das Cookie discordbanner-seen
    fehlt. „Zum Discord-Server" -> 365 Tage Ruhe, „Beenden" -> 30.
+   DISCORD_INVITE_URL kommt aus core/discord.php (via header.php).
    ============================================================ */
-const DISCORD_INVITE_URL = 'https://discord.gg/ukbPTt3Xf';
 ?>
 <div class="modal fade" id="discord-banner" data-bs-backdrop="static" tabindex="-1"
      aria-labelledby="discord-banner-title" aria-modal="true" role="dialog">

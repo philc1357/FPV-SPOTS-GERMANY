@@ -23,7 +23,15 @@ declare(strict_types=1);
 // Konfiguration (.env):
 //   DISCORD_WEBHOOK_URL  Webhook-URL aus den Discord-Kanaleinstellungen
 //   APP_BASE_URL         eigene Origin für Links und Bild-URLs
+//
+// Außerdem liegt hier der öffentliche Einladungslink der Seite
+// (Menü in header.php und Hinweis in discord_banner.php).
 // =============================================================
+
+// -------------------------------------------------------------
+// Einladungslink – in Discord ohne Ablauf und ohne Nutzungslimit
+// -------------------------------------------------------------
+const DISCORD_INVITE_URL = 'https://discord.gg/7HbfYM7PXF';
 
 // -------------------------------------------------------------
 // Darstellung
