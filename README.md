@@ -122,7 +122,7 @@ DocumentRoot /pfad/zum/projekt/fpv-spots-germany.de
 - Öffentliche Nutzerprofile mit optionaler Bio, Spot-Übersicht und `last_seen`-Anzeige
 - Profilbild: Upload im Dashboard (JPG/PNG, max. 10 MB), Platzierung im Kreis per Ziehen/Zoomen; serverseitig zugeschnitten und als 256×256-JPEG neu kodiert. Anzeige im Dashboard, auf dem öffentlichen Profil und an Kommentaren (ohne Bild: Initialen), nicht vergrößerbar
 - Privates Profil (Profil für andere Nutzer verbergen)
-- „Angemeldet bleiben" via sicherem Remember-Me-Token (30 Tage)
+- „Angemeldet bleiben" via sicherem Remember-Me-Token (30 Tage gleitend, höchstens 90 Tage)
 - Passwort-Reset per E-Mail (zeitlich begrenzte Tokens, 1 Stunde)
 - Dashboard mit eigenen Spots und gemerkten Favoriten
 - Direktnachrichten zwischen registrierten Nutzern (inkl. Benachrichtigungen)
@@ -334,7 +334,7 @@ Das Schema (`database_raw.sql`, mit Daten `database_full.sql`) enthält folgende
 
 | Tabelle | Beschreibung |
 |---------|-------------|
-| `users` | Benutzerkonten (username, email, password_hash, bio, avatar (Dateiname), admin-Flag, private-Flag, last_seen, terms_accepted_at) |
+| `users` | Benutzerkonten (username, email, password_hash, bio, avatar (Dateiname), admin-Flag, private-Flag, last_seen, terms_accepted_at, session_version) |
 | `spots` | FPV-Spots mit Koordinaten, Typ, Schwierigkeit, Coptergröße, Parkinformationen und automatisch ermitteltem `bundesland` |
 | `comments` | Kommentare zu Spots |
 | `ratings` | Sternebewertungen (1 Bewertung pro Nutzer pro Spot) |
@@ -768,7 +768,7 @@ Session-Cookies werden via `session_init.php` und ergänzend per `.htaccess` geh
 - `Secure: true` – Cookie nur über HTTPS übertragen
 - `SameSite: Lax` – CSRF-Mitigation auf Cookie-Ebene
 - `session.use_strict_mode = On` – lehnt uninitalisierte Session-IDs ab
-- `session.use_only_cookies = On` – kein `?PHPSESSID` in URLs
+- `session.use_only_cookies = On` – keine Session-ID in URLs
 
 ### CSRF-Schutz
 
@@ -793,7 +793,12 @@ $stmt->execute([$id]);
 
 - Passwort-Hashing mit `password_hash()` / `password_verify()` (Argon2id)
 - Session-ID-Regeneration nach erfolgreichem Login (`session_regenerate_id()`)
-- Passwortänderung beendet Sessions auf **allen** Geräten: `users.password_changed_at` wird mit `$_SESSION['auth_time']` verglichen (`enforce_session_freshness()` in `session_guard.php`), Remember-Me-Tokens werden gelöscht
+- `users.session_version` steht in jeder Session und wird bei jedem Request verglichen (`session_is_fresh()` in `session_guard.php`). Passwortänderung, Reset und „Überall abmelden“ erhöhen sie und beenden damit **alle** Sessions, Remember-Me-Tokens und Reset-Links; der E-Mail-Wechsel beendet alle anderen Geräte und warnt die alte Adresse. Das aktuelle Gerät bekommt dabei frische Cookies, damit kopierte alte wertlos sind. Die Version stammt immer aus demselben SELECT wie der geprüfte Passwort-Hash bzw. das Token
+- Remember-Me (`remember_me.php`): Selector/Validator, Rotation innerhalb einer Token-Familie. Wiederverwendung eines rotierten Tokens nach 60 s oder ein falscher Validator widerruft die Familie (`REMEMBER_TOKEN_REUSE`). 30 Tage gleitend, höchstens 90 Tage
+- Session-, Remember- und Geräte-Cookie tragen das `__Host-`-Präfix (kein Unterschieben von Subdomains)
+- Passwortabfrage vor Konto-Änderungen (`reauth.php`): 5 Fehlversuche pro Konto in 15 Minuten, gemeinsam über Passwort, E-Mail und Benutzername. Login- und Re-Auth-Limits verbuchen den Versuch unter `GET_LOCK` **vor** dem bcrypt und löschen ihn bei Erfolg
+- Geräte-Cookie (`login_devices.php`): befreit bekannte Browser von der Kontosperre, gilt nach 10 Fehlversuchen nicht mehr
+- Service Worker: nur `spots`, `spot` und `weather` dürfen in den API-Cache; er wird bei Login, Logout, Passwortänderung und Reset geleert
 - `auth_check.php` läuft in **jeder** Seite, jedem Submit-Handler und jeder API mit Login-Bezug (Remember-Me, Session-Freshness, ToS-Wall). Dabei wird der Admin-Status bei jedem Request frisch aus der DB gelesen – entzogene Rechte und gelöschte Konten wirken sofort
 - API- und AJAX-Aufrufe (`/api/…` bzw. Feld `ajax=1`) bekommen bei abgelaufener Session `401`-JSON statt eines Redirects
 - Passwortanforderungen: 8–50 Zeichen (Obergrenze verhindert BCrypt-Trunkierung)
@@ -858,6 +863,8 @@ Alle Rate-Limits werden über Abfragen in der `audit_logs`- bzw. Aktions-Tabelle
 |--------|-------|-------------|-------|
 | Login fehlgeschlagen | 5 Versuche | 5 Minuten | IP |
 | Login fehlgeschlagen | 10 Versuche | 15 Minuten | Konto |
+| Login mit Geräte-Cookie fehlgeschlagen | 10 Versuche | bis zum nächsten Login | Geräte-Cookie |
+| Passwortabfrage vor Konto-Änderung | 5 Versuche | 15 Minuten | Konto (über alle drei Formulare) |
 | Registrierung | 5 Versuche | 15 Minuten | IP |
 | Registrierung | 10 Versuche | 24 Stunden | IP |
 | Passwort-Reset-Anfrage | 3 Anfragen | 5 Minuten | IP |
@@ -872,7 +879,7 @@ Alle Rate-Limits werden über Abfragen in der `audit_logs`- bzw. Aktions-Tabelle
 | Forenkommentare | 30 Kommentare | 1 Stunde | Nutzer |
 | DIPUL-Kachelabrufe (Cache-Miss) | 800 Kacheln | 1 Stunde | IP (gehasht, Dateizähler) |
 
-Login, Registrierung und Passwort-Reset zählen IPv6-Adressen je /64-Netz (`private/php/core/rate_limit.php`); gespeichert wird weiterhin die volle IP. Registrierung und Passwort-Reset prüfen und verbuchen unter einer DB-Sperre (`GET_LOCK`), damit parallele Anfragen das Limit nicht umgehen.
+Login, Registrierung und Passwort-Reset zählen IPv6-Adressen je /64-Netz (`private/php/core/rate_limit.php`); gespeichert wird weiterhin die volle IP. Login, Passwortabfragen, Registrierung und Passwort-Reset prüfen und verbuchen unter einer DB-Sperre (`GET_LOCK`), damit parallele Anfragen das Limit nicht umgehen.
 
 ### User-Enumerierungs-Schutz
 
@@ -895,6 +902,9 @@ Sicherheitsrelevante Aktionen werden mit User-ID, IP-Adresse und Zeitstempel pro
 | `REGISTER_FAILED` | Fehlgeschlagener Registrierungsversuch |
 | `LOGIN_SUCCESS` | Erfolgreiche Anmeldung |
 | `LOGIN_FAILED` | Fehlgeschlagener Anmeldeversuch (IP + Konto-Rate-Limit) |
+| `LOGOUT` | Abmeldung auf diesem Gerät |
+| `LOGOUT_ALL` | „Überall abmelden“ |
+| `REMEMBER_TOKEN_REUSE` | Remember-Me-Token wiederverwendet (Diebstahlverdacht), Familie widerrufen |
 | `PASSWORD_RESET_REQUESTED` | Passwort-Reset angefordert |
 | `PASSWORD_RESET_COMPLETED` | Passwort erfolgreich zurückgesetzt |
 | `EMAIL_CHANGED` | E-Mail-Adresse geändert |

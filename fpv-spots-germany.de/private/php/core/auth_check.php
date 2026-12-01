@@ -8,116 +8,54 @@ declare(strict_types=1);
 require_once __DIR__ . '/session_guard.php';
 
 // -------------------------------------------------------------
-// Ablauf:
-//  1. Selector nachschlagen, Validator zeitkonstant vergleichen
-//  2. Session aufbauen (inkl. neuem CSRF-Token, Audit-Log)
-//  3. Token rotieren – mit 60 s Kulanzfenster: der alte Token wird
-//     nicht sofort gelöscht, sondern läuft in 60 s ab. Parallele
-//     Requests mit demselben Cookie (mehrere Tabs nach Browserstart,
-//     PWA) loggen sich so ebenfalls ein, statt das Cookie zu löschen.
-//     Nur der Request, der den Token per UPDATE "beansprucht",
-//     stellt einen neuen aus (rowCount-Prüfung).
-//  4. Validator falsch bei bekanntem Selector -> Manipulation,
-//     Token wird in der DB gelöscht.
-// Ablaufzeiten werden in SQL berechnet (DB = UTC, PHP = Berlin).
+// Ablauf (Details zu Familien und Rotation: remember_me.php):
+//  1. Token nachschlagen, Validator zeitkonstant vergleichen
+//  2. Falscher Validator oder Wiederverwendung eines rotierten
+//     Tokens nach dem Kulanzfenster -> Diebstahl: Familie widerrufen
+//  3. Session aufbauen (inkl. neuem CSRF-Token, Audit-Log). Version
+//     und Familie stammen aus demselben SELECT wie der Token – eine
+//     gleichzeitige Passwortänderung kippt die Session sofort wieder.
+//  4. Token rotieren
 // -------------------------------------------------------------
-if (!isset($_SESSION['user_id']) && is_string($_COOKIE['remember_me'] ?? null) && $_COOKIE['remember_me'] !== '') {
-    $parts = explode(':', $_COOKIE['remember_me'], 2);
-    if (count($parts) === 2) {
-        [$selector, $validator] = $parts;
-
-        // DB-Verbindung holen (nur wenn noch nicht geladen)
-        if (!isset($pdo)) {
-            require_once __DIR__ . '/db.php';
-        }
-
-        $stmt = $pdo->prepare(
-            "SELECT rt.id, rt.validator_hash, rt.user_id,
-                    u.username, u.admin, u.terms_accepted_at
-             FROM remember_tokens rt
-             JOIN users u ON rt.user_id = u.id
-             WHERE rt.selector = ? AND rt.expires_at > NOW()
-             LIMIT 1"
-        );
-        $stmt->execute([$selector]);
-        $token = $stmt->fetch();
-
-        if ($token && hash_equals($token['validator_hash'], hash('sha256', $validator))) {
-            // Auto-Login erfolgreich
-            session_regenerate_id(true);
-            $_SESSION['user_id']    = (int)$token['user_id'];
-            $_SESSION['username']   = $token['username'];
-            $_SESSION['is_admin']   = (int)$token['admin'] === 1;
-            $_SESSION['terms_ok']   = !empty($token['terms_accepted_at']);
-            $_SESSION['auth_time']  = time();
-            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-
-            $pdo->prepare("UPDATE users SET last_seen = NOW() WHERE id = ?")->execute([$token['user_id']]);
-            $pdo->prepare("INSERT INTO audit_logs (user_id, action, ip_address) VALUES (?, 'LOGIN_REMEMBER_ME', ?)")
-                ->execute([$token['user_id'], client_ip()]);
-
-            // Token rotieren (atomar via Transaktion)
-            $pdo->beginTransaction();
-            try {
-                // Alten Token "beanspruchen": Restlaufzeit auf 60 s kürzen.
-                // Liegt er schon im Kulanzfenster, hat ein paralleler Request
-                // bereits rotiert -> rowCount 0, kein neuer Token.
-                $claim = $pdo->prepare(
-                    "UPDATE remember_tokens
-                     SET expires_at = DATE_ADD(NOW(), INTERVAL 60 SECOND)
-                     WHERE id = ? AND expires_at > DATE_ADD(NOW(), INTERVAL 60 SECOND)"
-                );
-                $claim->execute([$token['id']]);
-
-                if ($claim->rowCount() === 1) {
-                    $newSelector  = bin2hex(random_bytes(16));
-                    $newValidator = bin2hex(random_bytes(32));
-
-                    $pdo->prepare(
-                        "INSERT INTO remember_tokens (selector, validator_hash, user_id, expires_at)
-                         VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 30 DAY))"
-                    )->execute([
-                        $newSelector,
-                        hash('sha256', $newValidator),
-                        $token['user_id'],
-                    ]);
-
-                    $pdo->commit();
-
-                    // Cookie erst nach erfolgreichem DB-Commit setzen
-                    setcookie('remember_me', "$newSelector:$newValidator", [
-                        'expires'  => time() + 30 * 86400,
-                        'path'     => '/',
-                        'httponly' => true,
-                        'secure'   => true,
-                        'samesite' => 'Lax',
-                    ]);
-                } else {
-                    $pdo->commit();
-                }
-            } catch (Exception $e) {
-                $pdo->rollBack();
-                // Alter Cookie bleibt erhalten; Fehler intern loggen
-                error_log('remember_me token rotation failed: ' . $e->getMessage());
-            }
-        } else {
-            // Bekannter Selector, aber falscher Validator -> Token ist
-            // kompromittiert oder manipuliert: in der DB entwerten
-            if ($token) {
-                $pdo->prepare("DELETE FROM remember_tokens WHERE id = ?")->execute([$token['id']]);
-            }
-            // Ungültiges Cookie entfernen
-            clear_remember_cookie();
-        }
-    } else {
-        clear_remember_cookie();
+if (!isset($_SESSION['user_id']) && has_remember_cookie()) {
+    if (!isset($pdo)) {
+        require_once __DIR__ . '/db.php';
     }
+
+    $rmToken = find_remember_token($pdo);
+
+    if ($rmToken === null) {
+        // Unbekannt, abgelaufen oder falsches Format
+        clear_remember_cookie();
+    } elseif (!$rmToken['valid'] || (int)$rmToken['reused'] === 1 || (int)$rmToken['version_ok'] !== 1) {
+        revoke_remember_family($pdo, (string)$rmToken['family_id']);
+        clear_remember_cookie();
+        $pdo->prepare("INSERT INTO audit_logs (user_id, action, ip_address) VALUES (?, 'REMEMBER_TOKEN_REUSE', ?)")
+            ->execute([$rmToken['user_id'], client_ip()]);
+    } else {
+        session_regenerate_id(true);
+        $_SESSION['user_id']         = (int)$rmToken['user_id'];
+        $_SESSION['username']        = $rmToken['username'];
+        $_SESSION['is_admin']        = (int)$rmToken['admin'] === 1;
+        $_SESSION['terms_ok']        = !empty($rmToken['terms_accepted_at']);
+        $_SESSION['session_version'] = (int)$rmToken['session_version'];
+        $_SESSION['remember_family'] = (string)$rmToken['family_id'];
+        $_SESSION['csrf_token']      = bin2hex(random_bytes(32));
+
+        $pdo->prepare("UPDATE users SET last_seen = NOW() WHERE id = ?")->execute([$rmToken['user_id']]);
+        $pdo->prepare("INSERT INTO audit_logs (user_id, action, ip_address) VALUES (?, 'LOGIN_REMEMBER_ME', ?)")
+            ->execute([$rmToken['user_id'], client_ip()]);
+
+        rotate_remember_token($pdo, $rmToken);
+    }
+    unset($rmToken);
 }
 
 // =============================================================
 // Session-Freshness prüfen
-// Sessions, die älter als die letzte Passwortänderung sind, werden
-// hier beendet – so wirkt eine Passwortänderung auf allen Geräten.
+// Sessions mit veralteter Kontoversion oder widerrufener Remember-Me-
+// Familie werden hier beendet – so wirken Passwortänderung, Logout und
+// "Überall abmelden" auf allen Geräten.
 // =============================================================
 if (isset($_SESSION['user_id'])) {
     if (!isset($pdo)) {
@@ -133,12 +71,13 @@ if (isset($_SESSION['user_id'])) {
 // Session gecacht, um wiederholte DB-Abfragen zu vermeiden.
 // =============================================================
 if (isset($_SESSION['user_id'])) {
-    // Exemptions: Akzeptanz-Seite, Submit-Handler, Logout
-    $requestUri = $_SERVER['REQUEST_URI'] ?? '';
-    $isExempt = (
-        str_contains($requestUri, '/terms_accept')  ||
-        str_contains($requestUri, '/logout_submit') ||
-        str_contains($requestUri, '/terms_accept_submit')
+    // Ausnahmen: Akzeptanz-Seite, Submit-Handler, Logout. Verglichen wird
+    // die tatsächlich ausgeführte Datei – REQUEST_URI enthält die Query
+    // und wäre mit "?x=/terms_accept" fälschbar.
+    $isExempt = in_array(
+        basename((string)($_SERVER['SCRIPT_FILENAME'] ?? '')),
+        ['terms_accept.php', 'terms_accept_submit.php', 'logout_submit.php', 'logout_all_submit.php'],
+        true
     );
 
     if (!$isExempt) {

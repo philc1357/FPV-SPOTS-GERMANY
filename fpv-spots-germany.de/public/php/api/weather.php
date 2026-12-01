@@ -26,6 +26,10 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../../private/php/core/session_init.php';
 require_once __DIR__ . '/../../../private/php/core/db.php';        // $pdo + client_ip()
 require_once __DIR__ . '/../../../private/php/core/weather.php';
+require_once __DIR__ . '/../../../private/php/core/session_guard.php';
+
+// Entwertete Session still auf Gast setzen (Endpunkt läuft ohne auth_check.php)
+drop_stale_session($pdo);
 
 header('Content-Type: application/json; charset=utf-8');
 

@@ -50,7 +50,7 @@ if ($raw === null) {
 $class = pilot_class_valid($raw);
 
 // Cookie-Laufzeit: 30 Tage wenn "eingeloggt bleiben" aktiv, sonst Session-Cookie
-$expires = !empty($_COOKIE['remember_me']) ? time() + 30 * 86400 : 0;
+$expires = has_remember_cookie() ? time() + 30 * 86400 : 0;
 
 setcookie('pilot_class', $class, [
     'expires'  => $expires,

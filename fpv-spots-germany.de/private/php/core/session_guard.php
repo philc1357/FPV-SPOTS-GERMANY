@@ -7,34 +7,18 @@ declare(strict_types=1);
 //
 // Hintergrund: PHP-Sessions liegen als Dateien auf dem Server und
 // koennen nicht gezielt fuer einen bestimmten Benutzer geloescht
-// werden. Deshalb wird der Zeitpunkt der letzten Passwortaenderung
-// (users.password_changed_at) mit dem Login-Zeitpunkt der Session
-// ($_SESSION['auth_time']) verglichen. Aeltere Sessions gelten als
-// ungueltig und werden beim naechsten Request verworfen – damit
-// wirkt eine Passwortaenderung auf allen Geraeten.
+// werden. Deshalb traegt jede Session die Versionsnummer des Kontos
+// (users.session_version) vom Zeitpunkt der Passwortpruefung. Wird
+// die Nummer erhoeht, sind alle aelteren Sessions beim naechsten
+// Request ungueltig. Ein Zaehler statt eines Zeitvergleichs, weil
+// Zeitstempel nur sekundengenau sind und ein Login, der parallel zur
+// Passwortaenderung laeuft, sonst danach noch gueltig waere.
 //
 // Voraussetzung: session_start() wurde bereits aufgerufen
 // (private/php/core/session_init.php).
 // =============================================================
 
-// -------------------------------------------------------------
-// Remember-Me-Cookie im Browser loeschen
-// Attribute muessen identisch zum Setzen sein, sonst ignoriert
-// der Browser das Loeschen.
-// -------------------------------------------------------------
-if (!function_exists('clear_remember_cookie')) {
-    function clear_remember_cookie(): void
-    {
-        setcookie('remember_me', '', [
-            'expires'  => 1,
-            'path'     => '/',
-            'httponly' => true,
-            'secure'   => true,
-            'samesite' => 'Lax',
-        ]);
-        unset($_COOKIE['remember_me']);
-    }
-}
+require_once __DIR__ . '/remember_me.php'; // clear_remember_cookie() u. a.
 
 // -------------------------------------------------------------
 // Erwartet der Aufrufer JSON statt eines Redirects?
@@ -79,81 +63,123 @@ if (!function_exists('destroy_current_session')) {
 }
 
 // -------------------------------------------------------------
-// Alle Sessions eines Benutzers entwerten
-// Wird nach jeder Passwortaenderung aufgerufen (Aendern im Konto
-// und Reset per Mail):
-//  - password_changed_at setzen -> alle bestehenden Sessions gelten
-//    ab sofort als veraltet (siehe enforce_session_freshness)
-//  - alle Remember-Me-Tokens loeschen -> kein Auto-Login mehr
-//  - alle Geraete-Cookies (login_devices) entwerten
-//  - offene Reset-Links loeschen -> ein abgefangener Link ist nach
-//    der Passwortaenderung wertlos
+// Alle Anmeldungen eines Benutzers beenden
+//
+//  - session_version erhoehen -> alle bestehenden Sessions ungueltig
+//  - Remember-Me-Tokens, Geraete-Cookies und offene Reset-Links weg
+//
+// Bewusst ohne Ausnahme fuer das aktuelle Geraet: Eine gestohlene
+// Kopie seiner Cookies wuerde sonst mit ueberleben. Soll es angemeldet
+// bleiben, stellt der Aufrufer danach frische Cookies aus.
+// Rueckgabe: neue Versionsnummer.
 // -------------------------------------------------------------
-if (!function_exists('invalidate_all_user_sessions')) {
-    function invalidate_all_user_sessions(PDO $pdo, int $userId): void
+if (!function_exists('revoke_user_sessions')) {
+    function revoke_user_sessions(PDO $pdo, int $userId): int
     {
-        $pdo->prepare("UPDATE users SET password_changed_at = NOW() WHERE id = ?")
+        // Zeile zuerst sperren: gleiche Reihenfolge wie bei der Rotation
+        $pdo->prepare("UPDATE users SET session_version = session_version + 1 WHERE id = ?")
             ->execute([$userId]);
+        $stmt = $pdo->prepare("SELECT session_version FROM users WHERE id = ?");
+        $stmt->execute([$userId]);
+        $version = (int)$stmt->fetchColumn();
 
-        $pdo->prepare("DELETE FROM remember_tokens WHERE user_id = ?")
-            ->execute([$userId]);
-
-        // Bekannte Geräte vergessen: wer vor der Änderung Zugriff
-        // hatte, soll nicht länger von der Kontosperre ausgenommen sein
-        $pdo->prepare("DELETE FROM login_devices WHERE user_id = ?")
-            ->execute([$userId]);
+        $pdo->prepare("DELETE FROM remember_tokens WHERE user_id = ?")->execute([$userId]);
+        $pdo->prepare("DELETE FROM login_devices WHERE user_id = ?")->execute([$userId]);
 
         $pdo->prepare("DELETE FROM password_reset_tokens WHERE user_id = ?")
             ->execute([$userId]);
+
+        return $version;
     }
 }
 
 // -------------------------------------------------------------
-// Wachtposten: veraltete Sessions aussperren
+// Nach einer Passwortaenderung (im Konto oder per Mail-Reset):
+// ausnahmslos alles entwerten. Rueckgabe: neue Versionsnummer.
+// -------------------------------------------------------------
+if (!function_exists('invalidate_all_user_sessions')) {
+    function invalidate_all_user_sessions(PDO $pdo, int $userId): int
+    {
+        $pdo->prepare("UPDATE users SET password_changed_at = NOW() WHERE id = ?")
+            ->execute([$userId]);
+
+        return revoke_user_sessions($pdo, $userId);
+    }
+}
+
+// -------------------------------------------------------------
+// Ist die Session noch gueltig?
 //
-// Ist die Session aelter als die letzte Passwortaenderung (oder
-// fehlt der Login-Zeitstempel ganz), wird sie beendet und der
-// Benutzer zum Login geschickt. API-Endpunkte bekommen stattdessen
-// eine JSON-Antwort mit Status 401.
+//  - das Konto existiert,
+//  - ihre Versionsnummer entspricht der des Kontos und
+//  - ihre Remember-Me-Familie (falls vorhanden) existiert noch.
+//
+// Der Admin-Status wird in derselben Abfrage frisch gelesen:
+// entzogene Rechte wirken so beim naechsten Request.
+// -------------------------------------------------------------
+if (!function_exists('session_is_fresh')) {
+    function session_is_fresh(PDO $pdo): bool
+    {
+        $family = $_SESSION['remember_family'] ?? null;
+        $stmt = $pdo->prepare(
+            "SELECT session_version, admin,
+                    EXISTS(SELECT 1 FROM remember_tokens
+                           WHERE family_id = ? AND user_id = users.id
+                             AND absolute_expires_at > NOW()) AS family_alive
+             FROM users WHERE id = ? LIMIT 1"
+        );
+        $stmt->execute([$family ?? '', (int)$_SESSION['user_id']]);
+        $row = $stmt->fetch();
+
+        if ($row === false
+            || !isset($_SESSION['session_version'])
+            || (int)$_SESSION['session_version'] !== (int)$row['session_version']
+            || ($family !== null && (int)$row['family_alive'] !== 1)) {
+            return false;
+        }
+
+        $_SESSION['is_admin'] = (int)$row['admin'] === 1;
+        return true;
+    }
+}
+
+// -------------------------------------------------------------
+// Session leeren, aber weiterbenutzen (anonym, neue ID, neues
+// CSRF-Token) – fuer Seiten, die danach noch etwas anzeigen.
+// -------------------------------------------------------------
+if (!function_exists('reset_session_to_guest')) {
+    function reset_session_to_guest(): void
+    {
+        $_SESSION = [];
+        session_regenerate_id(true);
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    }
+}
+
+// -------------------------------------------------------------
+// Fuer Seiten ohne auth_check.php (Reset-Link, Kontakt, GitHub …):
+// eine ungueltige Session still auf "Gast" setzen statt umzuleiten –
+// sonst ginge z. B. der Passwort-Reset-Link verloren.
+// -------------------------------------------------------------
+if (!function_exists('drop_stale_session')) {
+    function drop_stale_session(PDO $pdo): void
+    {
+        if (isset($_SESSION['user_id']) && !session_is_fresh($pdo)) {
+            reset_session_to_guest();
+        }
+    }
+}
+
+// -------------------------------------------------------------
+// Wachtposten: ungueltige Sessions aussperren
+//
+// Die Session wird beendet und der Benutzer zum Login geschickt.
+// API-Endpunkte bekommen eine JSON-Antwort mit Status 401.
 // -------------------------------------------------------------
 if (!function_exists('enforce_session_freshness')) {
     function enforce_session_freshness(PDO $pdo): void
     {
-        if (!isset($_SESSION['user_id'])) {
-            return;
-        }
-
-        // UNIX_TIMESTAMP() statt des Datetime-Strings: der Datenbankserver
-        // laeuft in UTC, PHP in Europe/Berlin – ein strtotime() auf den
-        // rohen DB-Wert waere um den Zeitzonen-Versatz falsch. Der Epoch-Wert
-        // ist dagegen zeitzonenunabhaengig.
-        //
-        // In derselben Abfrage wird der Admin-Status frisch gelesen: er
-        // stand bisher nur einmal beim Login in der Session, entzogene
-        // Rechte wirkten dadurch bis zum Logout weiter.
-        $stmt = $pdo->prepare(
-            "SELECT UNIX_TIMESTAMP(password_changed_at) AS changed_ts, admin
-             FROM users WHERE id = ? LIMIT 1"
-        );
-        $stmt->execute([(int)$_SESSION['user_id']]);
-        $row = $stmt->fetch();
-
-        // Konto existiert nicht mehr -> Session sofort beenden
-        $sessionValid = $row !== false;
-
-        if ($sessionValid) {
-            $_SESSION['is_admin'] = (int)$row['admin'] === 1;
-
-            // Nie geaendert -> gueltig (Bestandsnutzer bleiben eingeloggt).
-            // Sonst muss die Session juenger als die Passwortaenderung sein
-            // (authTime === 0 -> Session ohne Zeitstempel, gilt als veraltet).
-            if (!empty($row['changed_ts'])) {
-                $authTime     = isset($_SESSION['auth_time']) ? (int)$_SESSION['auth_time'] : 0;
-                $sessionValid = $authTime >= (int)$row['changed_ts'];
-            }
-        }
-
-        if ($sessionValid) {
+        if (!isset($_SESSION['user_id']) || session_is_fresh($pdo)) {
             return;
         }
 

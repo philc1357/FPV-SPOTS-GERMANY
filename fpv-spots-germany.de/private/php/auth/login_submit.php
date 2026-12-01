@@ -7,6 +7,7 @@ declare(strict_types=1);
     require_once __DIR__ . '/../core/redirect.php';
     require_once __DIR__ . '/../core/login_devices.php';
     require_once __DIR__ . '/../core/rate_limit.php';
+    require_once __DIR__ . '/../core/session_guard.php';
 
     // =========================================================
     // Redirect-Ziel + Fehler-Rückweg
@@ -48,19 +49,7 @@ declare(strict_types=1);
         login_fail('Bitte Benutzername bzw. E-Mail und Passwort eingeben.', $redirect);
     }
 
-    // Brute-Force-Schutz: IP (IPv6: /64) nach 5 Fehlversuchen in 5 Minuten sperren
     $ip = client_ip();
-    [$ipSql, $ipParam] = rate_limit_ip_condition($ip);
-    $stmt = $pdo->prepare(
-        "SELECT COUNT(*) FROM audit_logs
-         WHERE action = 'LOGIN_FAILED'
-           AND $ipSql
-           AND created_at > DATE_SUB(NOW(), INTERVAL 5 MINUTE)"
-    );
-    $stmt->execute([$ipParam]);
-    if ((int)$stmt->fetchColumn() >= 5) {
-        login_fail('Zu viele Fehlversuche. Bitte warte 5 Minuten.', $redirect);
-    }
 
     // Fester Dummy-Hash: wird geprüft, wenn das Konto nicht existiert,
     // damit die Antwortzeit nicht verrät, ob ein Konto existiert.
@@ -73,15 +62,17 @@ declare(strict_types=1);
         // User suchen (per E-Mail, falls "@" enthalten)
         // =====================================================
         $column = str_contains($loginInput, '@') ? 'email' : 'username';
-        $sql = "SELECT id, username, password_hash, admin, terms_accepted_at
+        $sql = "SELECT id, username, password_hash, admin, terms_accepted_at, session_version
                 FROM users WHERE $column = ? LIMIT 1";
         $stmt = $pdo->prepare($sql);
         $stmt->execute([$loginInput]);
         $user = $stmt->fetch();
 
         // =====================================================
-        // Account-basiertes Rate-Limit
-        // 10 Fehlversuche / 15 Min sperren das Konto IP-übergreifend
+        // Brute-Force-Schutz: zählen und Versuch verbuchen
+        //
+        // IP (IPv6: /64): 5 Fehlversuche in 5 Minuten.
+        // Konto: 10 Fehlversuche in 15 Minuten sperren IP-übergreifend
         // (Schutz gegen Password-Spraying via Botnetz). Browser mit
         // gültigem Geräte-Cookie für dieses Konto sind ausgenommen –
         // sonst könnte jeder ein fremdes Konto dauerhaft aussperren.
@@ -90,17 +81,60 @@ declare(strict_types=1);
         // verraten, ob eine E-Mail/ein Benutzername registriert ist.
         // Gesperrte Versuche laufen deshalb durch den normalen
         // Fehlerzweig (gleiche Meldung, gleiche Laufzeit).
+        //
+        // Der Versuch wird VOR dem bcrypt als Fehlversuch eingetragen
+        // und bei Erfolg wieder gelöscht: parallele Requests sehen so
+        // nicht alle denselben alten Zählerstand. Die Sperren werden
+        // auch für unbekannte Konten genommen (gleiche Laufzeit) und
+        // nicht während der Passwortprüfung gehalten.
         // =====================================================
+        [$ipSql, $ipParam] = rate_limit_ip_condition($ip);
+        $ipLock   = 'login-ip|' . $ipParam;
+        $acctLock = 'login-acct|' . ($user ? $user['id'] : 'x' . strtolower($loginInput));
+
+        if (!rate_limit_lock($pdo, $ipLock)) {
+            login_fail('Zu viele Fehlversuche. Bitte warte 5 Minuten.', $redirect);
+        }
+
+        $attemptId = null;
         $accountLocked = false;
-        if ($user && !has_valid_device_cookie($pdo, (int)$user['id'])) {
-            $acctStmt = $pdo->prepare(
+        $acctLockHeld  = false;
+        try {
+            $stmt = $pdo->prepare(
                 "SELECT COUNT(*) FROM audit_logs
                  WHERE action = 'LOGIN_FAILED'
-                   AND user_id = ?
-                   AND created_at > DATE_SUB(NOW(), INTERVAL 15 MINUTE)"
+                   AND $ipSql
+                   AND created_at > DATE_SUB(NOW(), INTERVAL 5 MINUTE)"
             );
-            $acctStmt->execute([$user['id']]);
-            $accountLocked = (int)$acctStmt->fetchColumn() >= 10;
+            $stmt->execute([$ipParam]);
+
+            if ((int)$stmt->fetchColumn() < 5) {
+                $acctLockHeld = rate_limit_lock($pdo, $acctLock);
+            }
+            if ($acctLockHeld) {
+                if ($user && !consume_device_attempt($pdo, (int)$user['id'])) {
+                    $acctStmt = $pdo->prepare(
+                        "SELECT COUNT(*) FROM audit_logs
+                         WHERE action = 'LOGIN_FAILED'
+                           AND user_id = ?
+                           AND created_at > DATE_SUB(NOW(), INTERVAL 15 MINUTE)"
+                    );
+                    $acctStmt->execute([$user['id']]);
+                    $accountLocked = (int)$acctStmt->fetchColumn() >= 10;
+                }
+                $pdo->prepare("INSERT INTO audit_logs (user_id, action, ip_address) VALUES (?, 'LOGIN_FAILED', ?)")
+                    ->execute([$user ? $user['id'] : null, $ip]);
+                $attemptId = (int)$pdo->lastInsertId();
+            }
+        } finally {
+            if ($acctLockHeld) {
+                rate_limit_unlock($pdo, $acctLock);
+            }
+            rate_limit_unlock($pdo, $ipLock);
+        }
+
+        if ($attemptId === null) {
+            login_fail('Zu viele Fehlversuche. Bitte warte 5 Minuten.', $redirect);
         }
 
         // =====================================================
@@ -115,15 +149,29 @@ declare(strict_types=1);
         if ($user && !$accountLocked && $passwordOk) {
             $userId = (int)$user['id'];
 
-            // LOGIN ERFOLGREICH
+            // LOGIN ERFOLGREICH – der vorab verbuchte Fehlversuch entfällt
+            $pdo->prepare("DELETE FROM audit_logs WHERE id = ?")->execute([$attemptId]);
+            reset_device_attempts($pdo, $userId);
+            $sessionVersion = (int)$user['session_version'];
+
+            // Vorherige Anmeldung dieses Browsers vollständig beenden,
+            // auch die eines anderen Kontos (Token-Familie + Cookie)
+            if (isset($_SESSION['remember_family'])) {
+                revoke_remember_family($pdo, (string)$_SESSION['remember_family']);
+            }
+            forget_remember_cookie($pdo);
+            if (isset($_SESSION['user_id'])) {
+                $_SESSION = [];
+            }
+
             session_regenerate_id(true); // Schutz gegen Session-Fixation
             $_SESSION['user_id']  = $userId;
             $_SESSION['username'] = $user['username'];
             $_SESSION['is_admin'] = (int)$user['admin'] === 1;
             $_SESSION['terms_ok'] = !empty($user['terms_accepted_at']);
-            // Login-Zeitpunkt merken – wird gegen users.password_changed_at
-            // geprüft, um alte Sessions nach einer Passwortänderung zu kippen
-            $_SESSION['auth_time'] = time();
+            // Version aus demselben SELECT wie der geprüfte Hash: Wurde das
+            // Passwort inzwischen geändert, ist die Session sofort ungültig
+            $_SESSION['session_version'] = $sessionVersion;
             // Neuer CSRF-Token für die eingeloggte Session
             $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 
@@ -139,30 +187,17 @@ declare(strict_types=1);
                     ]);
             }
 
-            // Remember-Me-Token erstellen wenn Checkbox aktiv
-            // (Ablaufzeit in SQL: DB läuft in UTC, PHP in Europe/Berlin)
+            // Remember-Me-Familie gründen, wenn die Checkbox aktiv ist
             if (post_str('remember_me') === '1') {
-                $selector  = bin2hex(random_bytes(16));
-                $validator = bin2hex(random_bytes(32));
-
-                $rmStmt = $pdo->prepare(
-                    "INSERT INTO remember_tokens (selector, validator_hash, user_id, expires_at)
-                     VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 30 DAY))"
-                );
-                $rmStmt->execute([$selector, hash('sha256', $validator), $userId]);
-
-                setcookie('remember_me', "$selector:$validator", [
-                    'expires'  => time() + 30 * 86400,
-                    'path'     => '/',
-                    'httponly' => true,
-                    'secure'   => true,
-                    'samesite' => 'Lax',
-                ]);
+                $family = issue_remember_token($pdo, $userId, $sessionVersion);
+                if ($family !== null) {
+                    $_SESSION['remember_family'] = $family;
+                }
             }
 
             // Dieses Gerät als bekannt markieren (Ausnahme von der Kontosperre)
             if (!has_valid_device_cookie($pdo, $userId)) {
-                issue_device_cookie($pdo, $userId);
+                issue_device_cookie($pdo, $userId, $sessionVersion);
             }
 
             // Audit Log schreiben
@@ -175,12 +210,7 @@ declare(strict_types=1);
             exit;
 
         } else {
-            // LOGIN FEHLGESCHLAGEN
-            // Audit Log für Fehlversuch – inkl. user_id falls Konto existiert,
-            // damit das Account-basierte Rate-Limit greifen kann.
-            $logSql = "INSERT INTO audit_logs (user_id, action, ip_address) VALUES (?, 'LOGIN_FAILED', ?)";
-            $pdo->prepare($logSql)->execute([$user ? $user['id'] : null, $ip]);
-
+            // LOGIN FEHLGESCHLAGEN – der Fehlversuch steht bereits im Audit-Log
             login_fail('Benutzername/E-Mail oder Passwort falsch.', $redirect);
         }
 

@@ -1,19 +1,49 @@
 // =============================================================
 // FPV Spots Germany – Service Worker
 // =============================================================
-const CACHE_VERSION = 'v67';
+const CACHE_VERSION = 'v69';
 
 // Muss mit ASSET_VERSION in private/php/core/assets.php uebereinstimmen:
 // die Seiten fordern CSS/JS als /pfad.css?v=N an, und caches.match()
 // vergleicht die Query mit. Ohne den Parameter liefe der Pre-Cache ins
 // Leere und offline fehlten genau diese Dateien.
-const ASSET_VERSION = '67';
+const ASSET_VERSION = '69';
 const v = (path) => path + '?v=' + ASSET_VERSION;
 const STATIC_CACHE  = 'fpv-static-' + CACHE_VERSION;
 const TILES_CACHE   = 'fpv-tiles-'  + CACHE_VERSION;
 const API_CACHE     = 'fpv-api-'    + CACHE_VERSION;
 
 const TILES_MAX_ENTRIES = 200;
+
+// Einzige APIs, die offline verfuegbar sein duerfen (Kartendaten)
+const CACHEABLE_APIS = ['/api/spots.php', '/api/spot.php', '/api/weather.php'];
+
+// Nach diesen Formularen wechselt (moeglicherweise) das Konto. Die
+// Kartendaten enthalten bei Angemeldeten auch eigene private Spots und
+// muessen dann weg – sonst sieht sie der naechste Nutzer des Geraets.
+const ACCOUNT_SWITCH_PATHS = [
+    '/private/php/auth/logout_submit.php',
+    '/private/php/auth/logout_all_submit.php',
+    '/private/php/auth/login_submit.php',
+    '/private/php/auth/reset_password_submit.php',
+    '/private/php/account/change_password_submit.php'
+];
+
+// Zaehlt jeden Kontowechsel: Antworten, die vorher angefragt wurden, aber
+// erst danach eintreffen, gehoeren noch zum alten Konto und duerfen nicht
+// wieder in den geleerten Cache (siehe networkFirst).
+let accountGeneration = 0;
+
+function clearApiCaches() {
+    accountGeneration++;
+    return caches.keys().then((names) =>
+        Promise.all(
+            names
+                .filter((name) => name.startsWith('fpv-api-'))
+                .map((name) => caches.delete(name))
+        )
+    );
+}
 
 // Statische Assets zum Pre-Cachen
 const STATIC_ASSETS = [
@@ -115,6 +145,13 @@ self.addEventListener('fetch', (event) => {
     const { request } = event;
     const url = new URL(request.url);
 
+    // Kontowechsel: gecachte API-Antworten verwerfen, Request nicht anfassen
+    if (request.method === 'POST' && url.origin === self.location.origin
+        && ACCOUNT_SWITCH_PATHS.includes(url.pathname)) {
+        event.waitUntil(clearApiCaches());
+        return;
+    }
+
     // Nur GET-Requests cachen
     if (request.method !== 'GET') return;
 
@@ -142,9 +179,17 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // 4. API-Aufrufe (Network-first mit Cache-Fallback)
+    // 4. API-Aufrufe: nur die Kartendaten duerfen in den Cache
+    //    (Network-first mit Cache-Fallback). Alles andere – Nachrichten,
+    //    Profil, Push – ist nutzerbezogen und bleibt NETWORK-ONLY: der
+    //    Cache liegt unverschluesselt auf dem Geraet und kennt kein Konto.
+    //    Positivliste, damit neue Endpunkte nie versehentlich landen.
+    //    Cache-Control taugt hier nicht als Kriterium: PHP-Sessions setzen
+    //    'no-store' auf jede Antwort, auch auf die Kartendaten.
     if (url.pathname.startsWith('/api/')) {
-        event.respondWith(networkFirst(request, API_CACHE));
+        if (CACHEABLE_APIS.includes(url.pathname)) {
+            event.respondWith(networkFirst(request, API_CACHE));
+        }
         return;
     }
 
@@ -183,11 +228,16 @@ function cacheFirst(request, cacheName) {
 }
 
 function networkFirst(request, cacheName) {
+    const generation = accountGeneration;
     return fetch(request)
         .then((response) => {
             if (response.ok) {
                 const clone = response.clone();
-                caches.open(cacheName).then((cache) => cache.put(request, clone));
+                caches.open(cacheName).then((cache) => {
+                    if (generation === accountGeneration) {
+                        cache.put(request, clone);
+                    }
+                });
             }
             return response;
         })

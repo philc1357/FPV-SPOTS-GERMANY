@@ -274,6 +274,16 @@ $renderSpotCard = static function (array $s, string $mode) use ($e, $diffColors,
                         <li><a class="dropdown-item" href="/change_username.php"><i class="bi bi-person me-2"></i>Benutzername ändern</a></li>
                         <li><a class="dropdown-item" href="/change_email.php"><i class="bi bi-envelope me-2"></i>E-Mail ändern</a></li>
                         <li><a class="dropdown-item" href="/change_password.php"><i class="bi bi-key me-2"></i>Passwort ändern</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <form method="POST" action="/private/php/auth/logout_all_submit.php"
+                                  data-confirm="Wirklich auf allen Geräten abmelden? Du musst dich danach überall neu anmelden, auch hier.">
+                                <input type="hidden" name="csrf_token" value="<?= $e($csrfToken) ?>">
+                                <button type="submit" class="dropdown-item text-danger">
+                                    <i class="bi bi-box-arrow-right me-2"></i>Überall abmelden
+                                </button>
+                            </form>
+                        </li>
                     </ul>
                 </div>
             </div>

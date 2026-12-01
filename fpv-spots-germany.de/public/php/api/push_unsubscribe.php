@@ -8,6 +8,7 @@ require_once __DIR__ . '/../../../private/php/core/auth_check.php';
 require_once __DIR__ . '/../../../private/php/core/db.php';
 
 header('Content-Type: application/json');
+header('Cache-Control: private, no-store'); // nutzerbezogen, nie cachen
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);

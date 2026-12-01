@@ -7,13 +7,14 @@ declare(strict_types=1);
     //Datenbankverbindungsdatei holen
     require_once __DIR__ . '/../core/db.php';
     require_once __DIR__ . '/../core/session_guard.php';
+    require_once __DIR__ . '/../core/reauth.php';
 
     if (!isset($_SESSION['user_id'])) {
         header("Location: /");
         exit;
     }
 
-    // Sessions, die älter als die letzte Passwortänderung sind, hier abweisen
+    // Ungültige Sessions hier abweisen
     enforce_session_freshness($pdo);
 
     // 2. Nur POST akzeptieren
@@ -35,18 +36,16 @@ declare(strict_types=1);
     // 4a. Re-Authentifizierung: aktuelles Passwort prüfen (Defense-in-Depth gegen
     //     Session-Hijacking; verhindert, dass ein Angreifer die Account-Identität
     //     übernimmt, ohne das Passwort zu kennen).
-    if (empty($currentPw)) {
+    if ($currentPw === '') {
         $error = "Bitte aktuelles Passwort eingeben.";
     }
     if (!isset($error)) {
         $stmt = $pdo->prepare("SELECT password_hash FROM users WHERE id = ? LIMIT 1");
         $stmt->execute([$userId]);
         $row = $stmt->fetch();
-        if (!$row || !password_verify($currentPw, $row['password_hash'])) {
-            $logSql = "INSERT INTO audit_logs (user_id, action, ip_address) VALUES (?, 'USERNAME_CHANGE_REAUTH_FAILED', ?)";
-            $pdo->prepare($logSql)->execute([$userId, client_ip()]);
-            $error = "Das aktuelle Passwort ist falsch.";
-        }
+        $error = $row
+            ? reauth_check($pdo, (int)$userId, $currentPw, (string)$row['password_hash'], 'USERNAME_CHANGE_REAUTH_FAILED')
+            : "Benutzer nicht gefunden.";
     }
 
     //    (minlength="5" im HTML ist kein Schutz – client-side validation ist bypassbar)

@@ -61,3 +61,51 @@ if (!function_exists('send_password_changed_mail')) {
         }
     }
 }
+
+// -------------------------------------------------------------
+// Hinweis-Mail "Deine E-Mail-Adresse wurde geändert"
+// Geht an die ALTE Adresse: Bei einer Kontoübernahme erfährt der
+// Inhaber sonst nichts. Die neue Adresse wird nur maskiert genannt.
+// -------------------------------------------------------------
+if (!function_exists('send_email_changed_mail')) {
+    function send_email_changed_mail(string $oldEmail, string $username, string $newEmail): void
+    {
+        if (!filter_var($oldEmail, FILTER_VALIDATE_EMAIL)) {
+            return;
+        }
+
+        try {
+            require __DIR__ . '/mailer_info.php';
+
+            $name       = htmlspecialchars($username, ENT_QUOTES, 'UTF-8');
+            $masked     = preg_replace('/^(.).*(@.*)$/u', '$1***$2', $newEmail) ?? '***';
+            $maskedHtml = htmlspecialchars($masked, ENT_QUOTES, 'UTF-8');
+            $zeit       = date('d.m.Y \u\m H:i') . ' Uhr';
+            $kontaktUrl = 'https://fpv-spots-germany.de/kontakt.php';
+
+            $mailer->addAddress($oldEmail);
+            $mailer->isHTML(true);
+            $mailer->Subject = 'Deine E-Mail-Adresse wurde geändert – FPV Spots Germany';
+            $mailer->Body = '
+                <div style="font-family:Arial,sans-serif; max-width:500px; margin:auto; padding:20px;">
+                    <h2 style="color:#198754;">FPV Spots Germany</h2>
+                    <p>Hallo ' . $name . ',</p>
+                    <p>die E-Mail-Adresse deines Kontos wurde am ' . $zeit . ' auf <strong>' . $maskedHtml . '</strong> geändert.
+                       Alle anderen Geräte wurden dabei abgemeldet.</p>
+                    <p>Warst du das selbst, musst du nichts weiter tun.</p>
+                    <p><strong>Warst du das nicht?</strong> Melde dich sofort bei uns – über diese Adresse
+                       lässt sich das Passwort nicht mehr zurücksetzen:</p>
+                    <p><a href="' . $kontaktUrl . '">' . $kontaktUrl . '</a></p>
+                </div>';
+            $mailer->AltBody = "Hallo $username,\n\n"
+                             . "die E-Mail-Adresse deines Kontos wurde am $zeit auf $masked geändert. "
+                             . "Alle anderen Geräte wurden dabei abgemeldet.\n\n"
+                             . "Warst du das nicht? Melde dich sofort bei uns – über diese Adresse "
+                             . "lässt sich das Passwort nicht mehr zurücksetzen:\n$kontaktUrl";
+
+            $mailer->send();
+        } catch (\Throwable $e) {
+            error_log('send_email_changed_mail failed: ' . $e->getMessage());
+        }
+    }
+}

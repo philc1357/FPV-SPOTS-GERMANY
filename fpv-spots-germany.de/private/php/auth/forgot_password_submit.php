@@ -6,6 +6,7 @@ declare(strict_types=1);
 require_once __DIR__ . "/../core/session_init.php";
 
 require_once __DIR__ . '/../core/db.php';
+require_once __DIR__ . '/../core/session_guard.php';
 require_once __DIR__ . '/../core/rate_limit.php';
 
 // =============================================================
@@ -229,6 +230,10 @@ if ($decision === 'send' || $decision === 'silent') {
         error_log(sprintf('forgot_password_submit.php: Mindestdauer ueberschritten (%.2f s)', $elapsed));
     }
 }
+
+// Entwertete Session still auf Gast setzen (nach der CSRF-Prüfung,
+// denn das Token wird dabei erneuert)
+drop_stale_session($pdo);
 
 // Immer gleiche Erfolgsmeldung (kein User-Enumeration)
 $csrfToken = $_SESSION['csrf_token'];

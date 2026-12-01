@@ -214,7 +214,7 @@ try {
         $legendDiffs[] = $difficulty;
     }
 
-    $cookieExpires = !empty($_COOKIE['remember_me']) ? time() + 30 * 86400 : 0;
+    $cookieExpires = has_remember_cookie() ? time() + 30 * 86400 : 0;
     $legendCookieOpts = [
         'expires'  => $cookieExpires,
         'path'     => '/',

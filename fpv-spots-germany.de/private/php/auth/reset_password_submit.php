@@ -9,6 +9,7 @@ require_once __DIR__ . '/../core/db.php';
 require_once __DIR__ . '/../core/password_blacklist.php';
 require_once __DIR__ . '/../core/session_guard.php';
 require_once __DIR__ . '/../core/account_mails.php';
+require_once __DIR__ . '/../core/login_devices.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Location: /forgot_password.php');
@@ -87,16 +88,20 @@ if (!isset($error)) {
             $pdo->prepare("DELETE FROM password_reset_tokens WHERE user_id = ?")
                 ->execute([$token['user_id']]);
 
-            // Alle Anmeldungen des Users entwerten: password_changed_at setzen
+            // Alle Anmeldungen des Users entwerten: session_version erhöhen
             // (kippt laufende Sessions auf allen Geräten) + Remember-Tokens
             // und Geräte-Cookies löschen
-            invalidate_all_user_sessions($pdo, (int)$token['user_id']);
+            $newVersion = invalidate_all_user_sessions($pdo, (int)$token['user_id']);
 
             $pdo->commit();
 
             // Audit-Log
             $pdo->prepare("INSERT INTO audit_logs (user_id, action, ip_address) VALUES (?, 'PASSWORD_RESET_COMPLETED', ?)")
                 ->execute([$token['user_id'], client_ip()]);
+
+            // Dieser Browser hat das Postfach nachgewiesen und bleibt bekanntes
+            // Gerät – sonst sperrt ein laufender Sperrangriff den Inhaber aus
+            issue_device_cookie($pdo, (int)$token['user_id'], $newVersion);
 
             // Inhaber informieren
             send_password_changed_mail((string)$token['email'], (string)$token['username'], 'reset');
@@ -112,6 +117,9 @@ if (!isset($error)) {
         $error = "Fehler beim Speichern. Bitte versuche es erneut.";
     }
 }
+
+// Gehörte die laufende Session zu diesem Konto, ist sie jetzt ungültig
+drop_stale_session($pdo);
 
 $csrfToken  = $_SESSION['csrf_token'];
 $isLoggedIn = isset($_SESSION['user_id']);

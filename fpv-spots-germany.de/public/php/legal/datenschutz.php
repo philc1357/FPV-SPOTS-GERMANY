@@ -97,11 +97,11 @@ $csrfToken  = $_SESSION['csrf_token'];
                     <li>Ein verschlüsseltes Authentifizierungs-Token (bestehend aus einem zufällig generierten Selektor und einem Validator), das als sicheres Cookie im Browser gespeichert wird.</li>
                     <li>Ein kryptografischer Hash des Tokens sowie die zugehörige Benutzer-ID werden in unserer Datenbank hinterlegt.</li>
                 </ul>
-                <p><strong>Cookie:</strong> <code>remember_me</code> – HttpOnly, Secure, SameSite=Lax, Gültigkeitsdauer 30&nbsp;Tage.</p>
-                <p><strong>Token-Rotation:</strong> Bei jeder automatischen Anmeldung über diesen Mechanismus wird das Token erneuert. Das alte Token wird dabei sofort ungültig gemacht.</p>
-                <p><strong>Löschung:</strong> Das Token und der dazugehörige Datenbankeintrag werden gelöscht, wenn Sie sich abmelden oder Ihr Passwort ändern. Damit werden alle aktiven „Eingeloggt bleiben"-Sitzungen auf allen Geräten gleichzeitig beendet.</p>
+                <p><strong>Cookie:</strong> <code>__Host-fpv_remember</code> – HttpOnly, Secure, SameSite=Lax, Gültigkeitsdauer 30&nbsp;Tage, bei Nutzung verlängert bis höchstens 90&nbsp;Tage nach der Anmeldung.</p>
+                <p><strong>Token-Rotation und Missbrauchserkennung:</strong> Bei jeder automatischen Anmeldung über diesen Mechanismus wird das Token erneuert. Der Hash des alten Tokens bleibt bis zum Ende der Höchstdauer gespeichert, damit eine missbräuchliche Wiederverwendung erkannt wird; in diesem Fall wird die Anmeldung des betroffenen Geräts beendet.</p>
+                <p><strong>Löschung:</strong> Die Tokens dieses Geräts werden gelöscht, wenn Sie sich abmelden. Wenn Sie Ihr Passwort ändern oder „Überall abmelden" wählen, werden die Anmeldungen auf allen Geräten beendet; bei einer Änderung der E-Mail-Adresse auf allen anderen Geräten.</p>
                 <p><strong>Rechtsgrundlage:</strong> Vertragserfüllung (Art. 6 Abs. 1 lit. b DSGVO) – Bereitstellung der komfortablen Anmeldefunktion.</p>
-                <p><strong>Speicherdauer:</strong> 30&nbsp;Tage ab der letzten Nutzung; danach automatisch ungültig.</p>
+                <p><strong>Speicherdauer:</strong> 30&nbsp;Tage ab der letzten Nutzung, höchstens 90&nbsp;Tage ab der Anmeldung; danach automatisch ungültig.</p>
             </section>
 
             <!-- 6. Öffentliches Benutzerprofil -->
@@ -293,9 +293,10 @@ $csrfToken  = $_SESSION['csrf_token'];
 
                 <h3 class="h6 mt-3">Sitzungs- und Authentifizierungs-Cookies</h3>
                 <ul>
-                    <li><strong>Session-Cookie (<code>PHPSESSID</code>):</strong> Ermöglicht die Zuordnung von Seitenaufrufen zu einer Benutzersitzung. Enthält keine personenbezogenen Daten und wird beim Schließen des Browsers gelöscht.</li>
+                    <li><strong>Session-Cookie (<code>__Host-fpv_session</code>):</strong> Ermöglicht die Zuordnung von Seitenaufrufen zu einer Benutzersitzung. Enthält keine personenbezogenen Daten und wird beim Schließen des Browsers gelöscht.</li>
                     <li><strong>CSRF-Token:</strong> Wird innerhalb der Session gespeichert und dient dem Schutz vor Cross-Site-Request-Forgery-Angriffen.</li>
-                    <li><strong>Angemeldet-bleiben-Cookie (<code>remember_me</code>):</strong> Enthält ein verschlüsseltes Authentifizierungs-Token für die „Eingeloggt bleiben"-Funktion. HttpOnly, Secure, SameSite=Lax. Gültig für 30&nbsp;Tage (wird nur gesetzt, wenn die entsprechende Option beim Login aktiviert wurde).</li>
+                    <li><strong>Angemeldet-bleiben-Cookie (<code>__Host-fpv_remember</code>):</strong> Enthält ein zufälliges Authentifizierungs-Token für die „Eingeloggt bleiben"-Funktion. HttpOnly, Secure, SameSite=Lax. Gültig für 30&nbsp;Tage, höchstens 90&nbsp;Tage ab der Anmeldung (wird nur gesetzt, wenn die entsprechende Option beim Login aktiviert wurde).</li>
+                    <li><strong>Geräte-Cookie (<code>__Host-fpv_device</code>):</strong> Wird nach erfolgreicher Anmeldung sowie nach einer Passwortänderung oder -zurücksetzung gesetzt und kennzeichnet diesen Browser als bekanntes Gerät. Es meldet niemanden an, sondern verhindert, dass Dritte Ihr Konto durch absichtliche Fehlversuche für Sie sperren. In der Datenbank werden dazu ein Hash, die Benutzer-ID und die Zahl der Fehlversuche gespeichert. HttpOnly, Secure, SameSite=Lax. Gültig für 180&nbsp;Tage. Rechtsgrundlage: berechtigtes Interesse an der Sicherheit der Konten (Art. 6 Abs. 1 lit. f DSGVO).</li>
                 </ul>
 
                 <h3 class="h6 mt-3">Einwilligungs-Cookies</h3>
@@ -440,7 +441,7 @@ $csrfToken  = $_SESSION['csrf_token'];
                 <ul>
                     <li>Statische Website-Ressourcen (CSS, JavaScript, Bilder) werden im lokalen Browser-Cache gespeichert, um die Ladegeschwindigkeit zu verbessern.</li>
                     <li>Kartenkacheln werden temporär im Browser-Cache zwischengespeichert (max. 200 Einträge), um wiederholte Ladevorgänge zu beschleunigen.</li>
-                    <li>API-Anfragen werden über das Netzwerk abgerufen.</li>
+                    <li>API-Anfragen werden über das Netzwerk abgerufen. Nur Kartendaten (Spots einschließlich Ihrer eigenen privaten Spots, Wetter) werden zusätzlich im Browser-Cache gespeichert; dieser wird bei An- und Abmeldung sowie bei Passwortänderung und -zurücksetzung geleert. Nachrichten und Profildaten werden nicht gespeichert.</li>
                     <li>Eine Offline-Nutzung der Anwendung ist nicht vorgesehen. Besteht keine Internetverbindung, wird lediglich eine lokale Hinweisseite angezeigt.</li>
                 </ul>
                 <p><strong>Datenschutz:</strong> Der Service Worker speichert <strong>keine personenbezogenen Daten</strong> im Cache. Es werden ausschließlich öffentliche, nicht personenbezogene Ressourcen lokal vorgehalten.</p>

@@ -1,6 +1,11 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . "/../../../private/php/core/session_init.php";
+require_once __DIR__ . '/../../../private/php/core/db.php';
+require_once __DIR__ . '/../../../private/php/core/session_guard.php';
+
+// Entwertete Session still auf Gast setzen (Seite läuft ohne auth_check.php)
+drop_stale_session($pdo);
 
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));

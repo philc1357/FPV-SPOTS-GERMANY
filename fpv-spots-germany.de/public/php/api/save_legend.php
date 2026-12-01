@@ -26,7 +26,7 @@ $diffs = array_values(array_intersect((array)$input['diffs'], $allowedDiffs));
 $sizes = array_values(array_intersect((array)($input['sizes'] ?? []), $allowedSizes));
 
 // Cookie-Laufzeit: 30 Tage wenn "eingeloggt bleiben" aktiv, sonst Session-Cookie
-$expires = !empty($_COOKIE['remember_me']) ? time() + 30 * 86400 : 0;
+$expires = has_remember_cookie() ? time() + 30 * 86400 : 0;
 
 $cookieOpts = [
     'expires'  => $expires,

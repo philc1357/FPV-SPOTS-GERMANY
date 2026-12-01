@@ -9,6 +9,8 @@ declare(strict_types=1);
     require_once __DIR__ . '/../core/password_blacklist.php';
     require_once __DIR__ . '/../core/session_guard.php';
     require_once __DIR__ . '/../core/account_mails.php';
+    require_once __DIR__ . '/../core/login_devices.php';
+    require_once __DIR__ . '/../core/reauth.php';
 
     if (!isset($_SESSION['user_id'])) {
         header("Location: /");
@@ -60,23 +62,7 @@ declare(strict_types=1);
         $error = "Die Passwörter stimmen nicht überein.";
     }
 
-    // 5. Rate-Limit für die Re-Authentifizierung: Mit einer gekaperten
-    //    Session ließe sich das aktuelle Passwort sonst beliebig oft raten.
-    //    5 Fehlversuche pro Konto in 15 Minuten.
-    if (!isset($error)) {
-        $rlStmt = $pdo->prepare(
-            "SELECT COUNT(*) FROM audit_logs
-             WHERE action = 'PASSWORD_CHANGE_REAUTH_FAILED'
-               AND user_id = ?
-               AND created_at > DATE_SUB(NOW(), INTERVAL 15 MINUTE)"
-        );
-        $rlStmt->execute([$userId]);
-        if ((int)$rlStmt->fetchColumn() >= 5) {
-            $error = "Zu viele Fehlversuche. Bitte warte 15 Minuten.";
-        }
-    }
-
-    // 6. Aktuelles Passwort aus der DB holen, um "same password"-Check zu ermöglichen
+    // 5. Aktuelles Passwort aus der DB holen, um "same password"-Check zu ermöglichen
     if (!isset($error)) {
         $stmt = $pdo->prepare("SELECT username, email, password_hash FROM users WHERE id = ? LIMIT 1");
         $stmt->execute([$userId]);
@@ -88,12 +74,9 @@ declare(strict_types=1);
         }
     }
 
-    // 6a. Aktuelles Passwort verifizieren (Re-Auth gegen Session-Hijacking / CSRF-Defense-in-Depth)
-    if (!isset($error) && !password_verify($currentPw, $userData['password_hash'])) {
-        // Audit-Log: Fehlversuch
-        $logSql = "INSERT INTO audit_logs (user_id, action, ip_address) VALUES (?, 'PASSWORD_CHANGE_REAUTH_FAILED', ?)";
-        $pdo->prepare($logSql)->execute([$userId, client_ip()]);
-        $error = "Das aktuelle Passwort ist falsch.";
+    // 6. Aktuelles Passwort verifizieren (mit Limit, siehe reauth.php)
+    if (!isset($error)) {
+        $error = reauth_check($pdo, (int)$userId, $currentPw, (string)$userData['password_hash'], 'PASSWORD_CHANGE_REAUTH_FAILED');
     }
 
     // 7. Sicherstellen, dass das neue Passwort nicht identisch zum alten ist
@@ -111,33 +94,46 @@ declare(strict_types=1);
             // beides atomar, damit kein Zwischenzustand entstehen kann.
             $pdo->beginTransaction();
             try {
-                $stmt = $pdo->prepare("UPDATE users SET password_hash = ? WHERE id = ?");
-                $stmt->execute([$newHash, $userId]);
+                // Nur wenn noch der oben geprüfte Hash gespeichert ist – sonst
+                // würde ein paralleler Reset wieder überschrieben.
+                $stmt = $pdo->prepare("UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?");
+                $stmt->execute([$newHash, $userId, $userData['password_hash']]);
 
-                // Setzt password_changed_at und löscht alle Remember-Me-Tokens
-                // → Sessions auf ALLEN Geräten werden ungültig
-                invalidate_all_user_sessions($pdo, (int)$userId);
-
-                $pdo->commit();
+                if ($stmt->rowCount() === 1) {
+                    // Erhöht session_version und löscht Remember-Me-Tokens
+                    // → Sessions auf ALLEN Geräten werden ungültig
+                    $newVersion = invalidate_all_user_sessions($pdo, (int)$userId);
+                    $pdo->commit();
+                } else {
+                    $pdo->rollBack();
+                    $error = "Das Passwort wurde inzwischen geändert. Bitte versuche es erneut.";
+                }
             } catch (PDOException $e) {
                 $pdo->rollBack();
                 throw $e;
             }
 
-            // 9. Audit-Log schreiben
-            $logSql = "INSERT INTO audit_logs (user_id, action, ip_address) VALUES (?, 'PASSWORD_CHANGED', ?)";
-            $pdo->prepare($logSql)->execute([$userId, client_ip()]);
+            if (!isset($error)) {
+                // 9. Audit-Log schreiben
+                $logSql = "INSERT INTO audit_logs (user_id, action, ip_address) VALUES (?, 'PASSWORD_CHANGED', ?)";
+                $pdo->prepare($logSql)->execute([$userId, client_ip()]);
 
-            // 9a. Inhaber per Mail informieren (fällt bei Kontoübernahme auf)
-            send_password_changed_mail((string)$userData['email'], (string)$userData['username'], 'change');
+                // 9a. Inhaber per Mail informieren (fällt bei Kontoübernahme auf)
+                send_password_changed_mail((string)$userData['email'], (string)$userData['username'], 'change');
 
-            // 10. Aktuelles Gerät abmelden – Remember-Me-Cookie und
-            //     Session-Cookie entfernen, Session serverseitig zerstören.
-            //     Muss vor der HTML-Ausgabe passieren (setcookie sendet Header).
-            clear_remember_cookie();
-            destroy_current_session();
+                // 10. Aktuelles Gerät abmelden – Remember-Me-Cookie und
+                //     Session-Cookie entfernen, Session serverseitig zerstören.
+                //     Muss vor der HTML-Ausgabe passieren (setcookie sendet Header).
+                clear_remember_cookie();
+                destroy_current_session();
 
-            $success = true;
+                // 11. Dieser Browser hat gerade das Passwort bewiesen und bleibt
+                //     bekanntes Gerät – sonst sperrt ein laufender Sperrangriff
+                //     den Inhaber direkt nach der Änderung aus.
+                issue_device_cookie($pdo, (int)$userId, $newVersion);
+
+                $success = true;
+            }
 
         } catch (PDOException $e) {
             error_log('change_password_submit.php error: ' . $e->getMessage());

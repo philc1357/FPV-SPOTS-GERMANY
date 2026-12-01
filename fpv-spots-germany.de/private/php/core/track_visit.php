@@ -52,7 +52,7 @@ if (!function_exists('track_visit')) {
         }
 
         // --- Unique-Erkennung über Tages-Cookie --------------------------
-        // Eigener, von PHPSESSID entkoppelter Cookie mit Ablauf zum
+        // Eigener, vom Session-Cookie entkoppelter Cookie mit Ablauf zum
         // Tagesende: verhindert Doppelzählung bei Browser-Neustarts am
         // selben Tag (Session-Cookie verfällt sonst beim Schließen), ohne
         // über den Tag hinaus wiederzuerkennen. Reiner Flag-Wert ("1"),
