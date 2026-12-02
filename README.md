@@ -118,7 +118,9 @@ DocumentRoot /pfad/zum/projekt/fpv-spots-germany.de
 
 ### Benutzer & Profil
 - Benutzerverwaltung (Registrierung, Login, Profil)
-- Benutzerdaten ändern: Benutzername, E-Mail-Adresse, Passwort, Bio (jeweils mit Passwort-Bestätigung)
+- Benutzerdaten ändern: Benutzername, E-Mail-Adresse und Passwort mit Passwort-Bestätigung; Bio direkt im Dashboard (leer = löschen)
+- E-Mail-Wechsel mit Bestätigungslink an die neue Adresse (24 h) und Rückgängig-Link an die alte (7 Tage)
+- Benutzername: höchstens eine Änderung in 30 Tagen, geschützte Namen gesperrt, Hinweismail an die Kontoadresse
 - Öffentliche Nutzerprofile mit optionaler Bio, Spot-Übersicht und `last_seen`-Anzeige
 - Profilbild: Upload im Dashboard (JPG/PNG, max. 10 MB), Platzierung im Kreis per Ziehen/Zoomen; serverseitig zugeschnitten und als 256×256-JPEG neu kodiert. Anzeige im Dashboard, auf dem öffentlichen Profil und an Kommentaren (ohne Bild: Initialen), nicht vergrößerbar
 - Privates Profil (Profil für andere Nutzer verbergen)
@@ -201,6 +203,8 @@ fpv-spots-germany.de/           ← Webroot (Apache DocumentRoot)
 │       │   ├── messages.php
 │       │   ├── change_username.php
 │       │   ├── change_email.php
+│       │   ├── confirm_email_change.php ← Link aus Bestätigungsmail (neue Adresse)
+│       │   ├── revert_email_change.php  ← Rückgängig-Link (alte Adresse)
 │       │   └── change_password.php
 │       ├── spots/
 │       │   ├── spot_detail.php
@@ -246,6 +250,8 @@ fpv-spots-germany.de/           ← Webroot (Apache DocumentRoot)
         ├── account/
         │   ├── change_username_submit.php
         │   ├── change_email_submit.php
+        │   ├── confirm_email_change_submit.php
+        │   ├── revert_email_change_submit.php
         │   └── change_password_submit.php
         ├── spots/
         │   ├── spot_submit.php
@@ -304,6 +310,8 @@ Apache mod_rewrite mappt saubere URLs intern auf `public/php/` – Unterordner n
 | `/messages.php` | `public/php/account/messages.php` |
 | `/change_username.php` | `public/php/account/change_username.php` |
 | `/change_email.php` | `public/php/account/change_email.php` |
+| `/confirm_email_change.php` | `public/php/account/confirm_email_change.php` |
+| `/revert_email_change.php` | `public/php/account/revert_email_change.php` |
 | `/change_password.php` | `public/php/account/change_password.php` |
 | `/spot_detail.php` | `public/php/spots/spot_detail.php` |
 | `/edit_spot.php` | `public/php/spots/edit_spot.php` |
@@ -347,6 +355,7 @@ Das Schema (`database_raw.sql`, mit Daten `database_full.sql`) enthält folgende
 | `user_notifications` | Interne Benachrichtigungen (neue Nachricht, Vorschlag-Kommentar) |
 | `remember_tokens` | Selector/Validator-Paare für „Angemeldet bleiben" |
 | `password_reset_tokens` | Zeitlich begrenzte Tokens für Passwort-Reset per E-Mail (1 Stunde) |
+| `email_change_tokens` | Selector/Validator-Tokens für den E-Mail-Wechsel: `confirm` (neue Adresse bestätigen, 24 h) und `revert` (alte Adresse wiederherstellen, 7 Tage) |
 | `suggestions` | Verbesserungsvorschläge der Community |
 | `suggestion_votes` | Votes auf Vorschläge (1 Vote pro Nutzer pro Vorschlag, Composite PK) |
 | `forum_posts` | Forenbeiträge (Titel, Text, Autor, Erstellungszeitpunkt) |
@@ -793,7 +802,7 @@ $stmt->execute([$id]);
 
 - Passwort-Hashing mit `password_hash()` / `password_verify()` (Argon2id)
 - Session-ID-Regeneration nach erfolgreichem Login (`session_regenerate_id()`)
-- `users.session_version` steht in jeder Session und wird bei jedem Request verglichen (`session_is_fresh()` in `session_guard.php`). Passwortänderung, Reset und „Überall abmelden“ erhöhen sie und beenden damit **alle** Sessions, Remember-Me-Tokens und Reset-Links; der E-Mail-Wechsel beendet alle anderen Geräte und warnt die alte Adresse. Das aktuelle Gerät bekommt dabei frische Cookies, damit kopierte alte wertlos sind. Die Version stammt immer aus demselben SELECT wie der geprüfte Passwort-Hash bzw. das Token
+- `users.session_version` steht in jeder Session und wird bei jedem Request verglichen (`session_is_fresh()` in `session_guard.php`). Passwortänderung, Reset und „Überall abmelden“ erhöhen sie und beenden damit **alle** Sessions, Remember-Me-Tokens und Reset-Links; das Bestätigen einer neuen E-Mail-Adresse beendet ebenfalls **alle** Sessions (auch die aktuelle) und offene Bestätigungslinks. Die Version stammt immer aus demselben SELECT wie der geprüfte Passwort-Hash bzw. das Token
 - Remember-Me (`remember_me.php`): Selector/Validator, Rotation innerhalb einer Token-Familie. Wiederverwendung eines rotierten Tokens nach 60 s oder ein falscher Validator widerruft die Familie (`REMEMBER_TOKEN_REUSE`). 30 Tage gleitend, höchstens 90 Tage
 - Session-, Remember- und Geräte-Cookie tragen das `__Host-`-Präfix (kein Unterschieben von Subdomains)
 - Passwortabfrage vor Konto-Änderungen (`reauth.php`): 5 Fehlversuche pro Konto in 15 Minuten, gemeinsam über Passwort, E-Mail und Benutzername. Login- und Re-Auth-Limits verbuchen den Versuch unter `GET_LOCK` **vor** dem bcrypt und löschen ihn bei Erfolg
@@ -801,7 +810,7 @@ $stmt->execute([$id]);
 - Service Worker: nur `spots`, `spot` und `weather` dürfen in den API-Cache; er wird bei Login, Logout, Passwortänderung und Reset geleert
 - `auth_check.php` läuft in **jeder** Seite, jedem Submit-Handler und jeder API mit Login-Bezug (Remember-Me, Session-Freshness, ToS-Wall). Dabei wird der Admin-Status bei jedem Request frisch aus der DB gelesen – entzogene Rechte und gelöschte Konten wirken sofort
 - API- und AJAX-Aufrufe (`/api/…` bzw. Feld `ajax=1`) bekommen bei abgelaufener Session `401`-JSON statt eines Redirects
-- Passwortanforderungen: 8–50 Zeichen (Obergrenze verhindert BCrypt-Trunkierung)
+- Passwortanforderungen: mindestens 8 Zeichen, höchstens 72 Bytes (Obergrenze verhindert BCrypt-Trunkierung); Passwortfelder der Re-Auth-Formulare erlauben ebenfalls 72
 - „Angemeldet bleiben": Selector/Validator-Token-Paar, Validator nur als SHA-256-Hash gespeichert, Token-Rotation bei jeder Verwendung (atomar via Transaktion)
 
 ### Passwort-Blacklist
@@ -811,6 +820,20 @@ Beim Registrieren, beim Passwort-Reset und beim Passwort-Ändern wird das gewäh
 ### Re-Authentifizierung bei sensitiven Kontoänderungen
 
 Änderungen von E-Mail-Adresse, Benutzername und Passwort erfordern die Eingabe des aktuellen Passworts. Fehlgeschlagene Re-Auth-Versuche werden im Audit-Log protokolliert.
+
+### Schutz vor Kontoübernahme per E-Mail-Wechsel
+
+Ohne Bestätigung könnte ein Angreifer mit erbeutetem Passwort erst die Adresse und dann das Passwort ändern – die Warnmail zur Passwortänderung ginge dann schon an ihn. Deshalb (`private/php/core/email_change.php`):
+
+1. **Anfrage** (`change_email_submit.php`): Passwortabfrage, dann nur ein `confirm`-Token und eine Mail an die **neue** Adresse. Die Antwort ist immer gleich – auch wenn die Adresse vergeben ist (dann wird nichts verschickt). Höchstens 3 Anfragen pro Stunde und 5 pro Tag je Konto.
+2. **Bestätigen** (`/confirm_email_change.php`): GET zeigt nur an, geändert wird per POST-Button – Link-Scanner der Mailanbieter lösen so nichts aus. In einer Transaktion: Adresse muss noch die alte sein, UNIQUE-Kollision wird abgefangen, alle Sessions enden, ein `revert`-Token (7 Tage) entsteht. Die **alte** Adresse bekommt eine Hinweismail mit Rückgängig-Link.
+3. **Rückgängig** (`/revert_email_change.php`): setzt die alte Adresse zurück, beendet alle Sessions, löscht alle E-Mail-Tokens des Kontos und leitet direkt zu „Neues Passwort setzen“ weiter.
+
+`revoke_user_sessions()` löscht nur `confirm`-Tokens: Der Rückgängig-Link überlebt bewusst eine spätere Passwortänderung durch den Angreifer.
+
+### Benutzernamen
+
+`private/php/core/username_rules.php` sperrt bei Registrierung und Namensänderung Namen wie `admin`, `support`, `team` sowie alles, was `admin`, `moderator` oder `fpvspots` enthält (Vergleich ohne Groß-/Kleinschreibung, `_` und `-`). Der Benutzername ist zugleich Login-Name; er lässt sich einmal in 30 Tagen ändern (Admins frei), die Kontoadresse bekommt eine Hinweismail. Ein freigegebener alter Name kann sofort von anderen registriert werden.
 
 ### Autorisierung
 
@@ -841,6 +864,7 @@ Beim Registrieren, beim Passwort-Reset und beim Passwort-Ändern wird das gewäh
 - Enum-Validierung für Spot-Typen, Schwierigkeitsgrade und Coptergröße (Allowlist, `in_array` strict)
 - Koordinaten-Prüfung: Latitude −90 bis 90, Longitude −180 bis 180
 - Längenprüfung auf Strings (Name, Beschreibung, Kommentare, Vorschläge, Bio, Nachrichten)
+- Bio (`/api/update_bio.php`): nur `POST`, JSON-Felder müssen Strings sein (sonst 400), 0–1000 Zeichen; Steuer- und Formatzeichen wie Bidi-Overrides (U+202E) und Zero-Width-Spaces werden entfernt, `\n` und der Emoji-Joiner U+200D bleiben
 - Username-Regex: `/^[a-zA-Z0-9_\-]+$/`, 5–50 Zeichen
 - E-Mail-Validierung via `FILTER_VALIDATE_EMAIL`
 - Serverseitige Validierung auf allen Endpunkten (Client-Validierung wird nicht vertraut)
@@ -865,6 +889,10 @@ Alle Rate-Limits werden über Abfragen in der `audit_logs`- bzw. Aktions-Tabelle
 | Login fehlgeschlagen | 10 Versuche | 15 Minuten | Konto |
 | Login mit Geräte-Cookie fehlgeschlagen | 10 Versuche | bis zum nächsten Login | Geräte-Cookie |
 | Passwortabfrage vor Konto-Änderung | 5 Versuche | 15 Minuten | Konto (über alle drei Formulare) |
+| E-Mail-Änderungsanfrage | 3 Anfragen | 1 Stunde | Konto |
+| E-Mail-Änderungsanfrage | 5 Anfragen | 24 Stunden | Konto |
+| Benutzername ändern | 1 Änderung (Admins frei) | 30 Tage | Konto |
+| Bio speichern | 30 Änderungen (Admins frei) | 1 Stunde | Nutzer |
 | Registrierung | 5 Versuche | 15 Minuten | IP |
 | Registrierung | 10 Versuche | 24 Stunden | IP |
 | Passwort-Reset-Anfrage | 3 Anfragen | 5 Minuten | IP |
@@ -884,6 +912,8 @@ Login, Registrierung und Passwort-Reset zählen IPv6-Adressen je /64-Netz (`priv
 ### User-Enumerierungs-Schutz
 
 Beim Passwort-Reset antwortet der Server immer mit derselben Erfolgsmeldung, unabhängig davon ob die angegebene E-Mail-Adresse existiert. Jede verbuchte Anfrage dauert mindestens 4 Sekunden (`RESET_MIN_SECONDS`), damit auch die Antwortzeit nichts verrät. Wird die Mindestdauer überschritten, steht das im Error-Log – dann die Konstante anheben.
+
+Die E-Mail-Änderung antwortet bei freier und vergebener Adresse identisch und schickt nur im ersten Fall eine Mail; die Anfragen sind je Konto begrenzt.
 
 Die Registrierung meldet vergebene Adressen weiterhin („bereits vergeben“); das Durchprobieren ist dort nur über die IP-Limits gebremst.
 
@@ -907,12 +937,15 @@ Sicherheitsrelevante Aktionen werden mit User-ID, IP-Adresse und Zeitstempel pro
 | `REMEMBER_TOKEN_REUSE` | Remember-Me-Token wiederverwendet (Diebstahlverdacht), Familie widerrufen |
 | `PASSWORD_RESET_REQUESTED` | Passwort-Reset angefordert |
 | `PASSWORD_RESET_COMPLETED` | Passwort erfolgreich zurückgesetzt |
-| `EMAIL_CHANGED` | E-Mail-Adresse geändert |
+| `EMAIL_CHANGE_REQUESTED` | E-Mail-Wechsel angefordert (Zähler für das Konto-Rate-Limit) |
+| `EMAIL_CHANGED` | Neue E-Mail-Adresse per Link bestätigt |
+| `EMAIL_CHANGE_REVERTED` | E-Mail-Wechsel über den Rückgängig-Link zurückgenommen |
 | `EMAIL_CHANGE_REAUTH_FAILED` | Re-Auth beim E-Mail-Ändern fehlgeschlagen |
 | `USERNAME_CHANGED` | Benutzername geändert |
 | `USERNAME_CHANGE_REAUTH_FAILED` | Re-Auth beim Benutzernamen-Ändern fehlgeschlagen |
 | `PASSWORD_CHANGED` | Passwort geändert |
 | `PASSWORD_CHANGE_REAUTH_FAILED` | Re-Auth beim Passwort-Ändern fehlgeschlagen |
+| `BIO_UPDATED` | Bio gespeichert (Rate-Limit 30/Stunde) |
 | `SPOT_CREATED` | Neuer Spot erstellt |
 | `CONTACT_SUBMITTED` | Kontaktformular abgeschickt (IP-Rate-Limit) |
 | `SPOT_EDITED` | Spot bearbeitet |

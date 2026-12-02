@@ -68,11 +68,8 @@ updateBioCount();
 bioTextarea.addEventListener('input', updateBioCount);
 
 document.getElementById('bioSaveBtn').addEventListener('click', async () => {
+    // Leer = Beschreibung löschen (Server speichert NULL)
     const bio = bioTextarea.value.trim();
-    if (bio.length < 1) {
-        showBioAlert('error', 'Die Beschreibung darf nicht leer sein.');
-        return;
-    }
 
     const saveBtn = document.getElementById('bioSaveBtn');
     saveBtn.disabled = true;
@@ -86,13 +83,24 @@ document.getElementById('bioSaveBtn').addEventListener('click', async () => {
         const data = await res.json();
 
         if (data.success) {
+            // Server-Fassung anzeigen (Steuerzeichen bereits entfernt)
+            const saved   = typeof data.bio === 'string' ? data.bio : bio;
             const display = document.getElementById('bioDisplay');
-            display.innerHTML = '';
-            bio.split('\n').forEach((line, i) => {
-                if (i > 0) display.appendChild(document.createElement('br'));
-                display.appendChild(document.createTextNode(line));
-            });
-            showBioAlert('success', 'Beschreibung gespeichert.');
+            display.replaceChildren();
+            if (saved === '') {
+                const empty = document.createElement('span');
+                empty.className = 'fsg-empty';
+                empty.textContent = 'Noch keine Beschreibung vorhanden.';
+                display.appendChild(empty);
+            } else {
+                saved.split('\n').forEach((line, i) => {
+                    if (i > 0) display.appendChild(document.createElement('br'));
+                    display.appendChild(document.createTextNode(line));
+                });
+            }
+            bioTextarea.value = saved;
+            updateBioCount();
+            showBioAlert('success', saved === '' ? 'Beschreibung gelöscht.' : 'Beschreibung gespeichert.');
         } else {
             showBioAlert('error', data.error || 'Fehler beim Speichern.');
         }

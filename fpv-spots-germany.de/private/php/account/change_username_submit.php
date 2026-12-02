@@ -8,6 +8,12 @@ declare(strict_types=1);
     require_once __DIR__ . '/../core/db.php';
     require_once __DIR__ . '/../core/session_guard.php';
     require_once __DIR__ . '/../core/reauth.php';
+    require_once __DIR__ . '/../core/account_mails.php';
+    require_once __DIR__ . '/../core/username_rules.php';
+
+    // Abklingzeit zwischen zwei Namensänderungen (Admins ausgenommen).
+    // Bremst Identitätswechsel im Minutentakt (Spam, Verwirrung, Imitation).
+    const USERNAME_CHANGE_COOLDOWN_DAYS = 30;
 
     if (!isset($_SESSION['user_id'])) {
         header("Location: /");
@@ -40,7 +46,7 @@ declare(strict_types=1);
         $error = "Bitte aktuelles Passwort eingeben.";
     }
     if (!isset($error)) {
-        $stmt = $pdo->prepare("SELECT password_hash FROM users WHERE id = ? LIMIT 1");
+        $stmt = $pdo->prepare("SELECT password_hash, username, email FROM users WHERE id = ? LIMIT 1");
         $stmt->execute([$userId]);
         $row = $stmt->fetch();
         $error = $row
@@ -58,8 +64,17 @@ declare(strict_types=1);
         $error = "Der Benutzername darf nur Buchstaben, Zahlen, _ und - enthalten.";
     }
 
+    if (!isset($error) && $newUsername === (string)$row['username']) {
+        $error = "Das ist bereits dein Benutzername.";
+    }
+
+    // Geschützte Namen (admin, support, fpv-spots …) – siehe username_rules.php
+    if (!isset($error) && username_is_reserved($newUsername)) {
+        $error = "Dieser Benutzername ist reserviert. Bitte wähle einen anderen.";
+    }
+
     // 6. Prüfen ob der neue Benutzername bereits vergeben ist
-    //    (verhindert Enumeration: gleiche Fehlermeldung bei DB-Fehler)
+    //    (Vorabprüfung für eine klare Meldung; maßgeblich ist der UNIQUE-Index)
     if (!isset($error)) {
         $stmt = $pdo->prepare("SELECT id FROM users WHERE username = ? AND id != ? LIMIT 1");
         $stmt->execute([$newUsername, $userId]);
@@ -69,22 +84,65 @@ declare(strict_types=1);
         }
     }
 
-    // 7. Update durchführen
+    // 7. Update durchführen – Abklingzeit unter Zeilensperre prüfen, damit
+    //    zwei parallele Requests nicht beide durchrutschen
     if (!isset($error)) {
         try {
-            $stmt = $pdo->prepare("UPDATE users SET username = ? WHERE id = ?");
-            $stmt->execute([$newUsername, $userId]);
+            $pdo->beginTransaction();
 
-            // Session-Wert aktualisieren
-            $_SESSION['username'] = $newUsername;
+            $stmt = $pdo->prepare("SELECT session_version FROM users WHERE id = ? FOR UPDATE");
+            $stmt->execute([$userId]);
+            if ((int)$stmt->fetchColumn() !== (int)$_SESSION['session_version']) {
+                throw new RuntimeException('Session inzwischen ungültig');
+            }
 
-            // Audit-Log schreiben
-            $logSql = "INSERT INTO audit_logs (user_id, action, ip_address) VALUES (?, 'USERNAME_CHANGED', ?)";
-            $pdo->prepare($logSql)->execute([$userId, client_ip()]);
+            if (empty($_SESSION['is_admin'])) {
+                $stmt = $pdo->prepare(
+                    "SELECT COUNT(*) FROM audit_logs
+                     WHERE action = 'USERNAME_CHANGED' AND user_id = ?
+                       AND created_at > DATE_SUB(NOW(), INTERVAL " . USERNAME_CHANGE_COOLDOWN_DAYS . " DAY)"
+                );
+                $stmt->execute([$userId]);
+                if ((int)$stmt->fetchColumn() > 0) {
+                    $error = "Du kannst deinen Benutzernamen nur einmal in "
+                           . USERNAME_CHANGE_COOLDOWN_DAYS . " Tagen ändern.";
+                }
+            }
 
-            $success = "Benutzername erfolgreich geändert.";
+            if (!isset($error)) {
+                try {
+                    $pdo->prepare("UPDATE users SET username = ? WHERE id = ?")
+                        ->execute([$newUsername, $userId]);
+                } catch (PDOException $e) {
+                    // 23000 = UNIQUE verletzt: Name wurde parallel vergeben
+                    if ($e->getCode() !== '23000') {
+                        throw $e;
+                    }
+                    $error = "Dieser Benutzername ist bereits vergeben.";
+                }
+            }
 
-        } catch (PDOException $e) {
+            if (!isset($error)) {
+                $pdo->prepare("INSERT INTO audit_logs (user_id, action, ip_address) VALUES (?, 'USERNAME_CHANGED', ?)")
+                    ->execute([$userId, client_ip()]);
+                $pdo->commit();
+
+                // Session-Wert aktualisieren
+                $_SESSION['username'] = $newUsername;
+
+                // Inhaber informieren: der Name ist auch Login-Name
+                send_username_changed_mail((string)$row['email'], (string)$row['username'], $newUsername);
+
+                $success = "Benutzername erfolgreich geändert.";
+            } else {
+                $pdo->rollBack();
+            }
+
+        } catch (PDOException | RuntimeException $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('change_username_submit.php error: ' . $e->getMessage());
             $error = "Fehler beim Speichern. Bitte versuche es erneut.";
         }
     }
@@ -94,7 +152,8 @@ declare(strict_types=1);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login System</title>
+    <title>Benutzername ändern – FPV Spots Germany</title>
+    <meta name="robots" content="noindex, nofollow">
     <?php include $_SERVER['DOCUMENT_ROOT'] . '/public/includes/head_assets.php'; ?>
 </head>
 <body class="bg-dark text-light">
@@ -102,9 +161,9 @@ declare(strict_types=1);
         <div class="card bg-secondary text-white p-4" style="max-width: 400px; margin: auto;">
 
             <?php if (isset($success)): ?>
-                <div class="alert alert-success"><?= htmlspecialchars($success) ?></div>
+                <div class="alert alert-success"><?= htmlspecialchars($success, ENT_QUOTES, 'UTF-8') ?></div>
             <?php else: ?>
-                <div class="alert alert-danger"><?= htmlspecialchars($error) ?></div>
+                <div class="alert alert-danger"><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></div>
             <?php endif; ?>
 
             <a href="/dashboard.php" class="btn btn-primary mt-2">Zum Dashboard</a>

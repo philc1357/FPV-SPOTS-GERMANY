@@ -66,7 +66,8 @@ if (!function_exists('destroy_current_session')) {
 // Alle Anmeldungen eines Benutzers beenden
 //
 //  - session_version erhoehen -> alle bestehenden Sessions ungueltig
-//  - Remember-Me-Tokens, Geraete-Cookies und offene Reset-Links weg
+//  - Remember-Me-Tokens, Geraete-Cookies, offene Reset-Links und
+//    offene E-Mail-Bestaetigungslinks weg
 //
 // Bewusst ohne Ausnahme fuer das aktuelle Geraet: Eine gestohlene
 // Kopie seiner Cookies wuerde sonst mit ueberleben. Soll es angemeldet
@@ -87,6 +88,12 @@ if (!function_exists('revoke_user_sessions')) {
         $pdo->prepare("DELETE FROM login_devices WHERE user_id = ?")->execute([$userId]);
 
         $pdo->prepare("DELETE FROM password_reset_tokens WHERE user_id = ?")
+            ->execute([$userId]);
+
+        // Offene E-Mail-Änderungen verfallen. Revert-Links (an die ALTE
+        // Adresse) bleiben bewusst bestehen: Sie müssen eine spätere
+        // Passwortänderung durch einen Angreifer überleben.
+        $pdo->prepare("DELETE FROM email_change_tokens WHERE user_id = ? AND purpose = 'confirm'")
             ->execute([$userId]);
 
         return $version;

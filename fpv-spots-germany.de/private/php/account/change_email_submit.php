@@ -9,7 +9,7 @@ declare(strict_types=1);
     require_once __DIR__ . '/../core/session_guard.php';
     require_once __DIR__ . '/../core/reauth.php';
     require_once __DIR__ . '/../core/account_mails.php';
-    require_once __DIR__ . '/../core/login_devices.php';
+    require_once __DIR__ . '/../core/email_change.php';
 
     if (!isset($_SESSION['user_id'])) {
         header("Location: /");
@@ -68,66 +68,50 @@ declare(strict_types=1);
         $error = "Das ist bereits deine E-Mail-Adresse.";
     }
 
-    // 6. Prüfen ob die neue E-Mail bereits vergeben ist
-    //    (AND id != ? → User kann seine eigene aktuelle Mail nicht als "vergeben" geblockt bekommen)
-    if (!isset($error)) {
-        $stmt = $pdo->prepare("SELECT id FROM users WHERE email = ? AND id != ? LIMIT 1");
-        $stmt->execute([$newEmail, $userId]);
-
-        if ($stmt->fetch()) {
-            $error = "Diese E-Mail-Adresse ist bereits vergeben.";
-        }
+    // 5. Rate-Limit pro Konto (erst nach erfolgreicher Re-Auth und
+    //    gültiger Eingabe – Tippfehler verbrauchen keinen Versuch)
+    if (!isset($error) && !email_change_reserve_request($pdo, (int)$userId)) {
+        $error = "Zu viele Änderungsanfragen. Bitte versuche es später erneut.";
     }
 
-    // 7. Update durchführen
+    // 6. Anfrage anlegen und Bestätigungslink an die NEUE Adresse schicken.
+    //    Die Adresse gilt erst nach Klick auf den Link (confirm_email_change.php).
+    //
+    //    Ist die Adresse schon vergeben, passiert stillschweigend nichts –
+    //    die Antwort ist identisch. Sonst ließe sich hier (nach einmaliger
+    //    Passworteingabe beliebig oft) abfragen, wer registriert ist.
     if (!isset($error)) {
         try {
-            // Adresse ändern und alle ANDEREN Anmeldungen beenden: Wer über
-            // eine fremde Session drin ist, fliegt raus. Offene Reset-Links im
-            // alten Postfach verfallen ebenfalls (revoke_user_sessions).
-            $hadRemember = isset($_SESSION['remember_family']);
-            $hadDevice   = has_valid_device_cookie($pdo, (int)$userId);
+            $stmt = $pdo->prepare("SELECT id FROM users WHERE email = ? AND id != ? LIMIT 1");
+            $stmt->execute([$newEmail, $userId]);
+            $taken = $stmt->fetch() !== false;
 
-            $pdo->beginTransaction();
+            if (!$taken) {
+                $pdo->beginTransaction();
 
-            // Zeile sperren: Nach einer parallelen Passwortänderung darf eine
-            // inzwischen ungültige Session die Adresse nicht mehr ändern.
-            $stmt = $pdo->prepare("SELECT session_version FROM users WHERE id = ? FOR UPDATE");
-            $stmt->execute([$userId]);
-            if ((int)$stmt->fetchColumn() !== (int)$_SESSION['session_version']) {
-                throw new RuntimeException('Session inzwischen ungültig');
-            }
-
-            $pdo->prepare("UPDATE users SET email = ? WHERE id = ?")->execute([$newEmail, $userId]);
-            $newVersion = revoke_user_sessions($pdo, (int)$userId);
-            $pdo->commit();
-
-            // Dieses Gerät bleibt angemeldet, bekommt aber neue Session-ID,
-            // neue Token-Familie und neues Geräte-Cookie – gestohlene Kopien
-            // der alten Cookies sind damit wertlos.
-            session_regenerate_id(true);
-            $_SESSION['session_version'] = $newVersion;
-            unset($_SESSION['remember_family']);
-
-            // Inhaber unter der ALTEN Adresse warnen. Direkt nach dem Commit:
-            // ein Fehler in den folgenden Schritten darf das nicht verhindern.
-            send_email_changed_mail((string)$row['email'], (string)$row['username'], $newEmail);
-
-            if ($hadRemember) {
-                $family = issue_remember_token($pdo, (int)$userId, $newVersion);
-                if ($family !== null) {
-                    $_SESSION['remember_family'] = $family;
+                // Zeile sperren: Nach einer parallelen Passwortänderung darf
+                // eine inzwischen ungültige Session keine Anfrage mehr anlegen.
+                $stmt = $pdo->prepare("SELECT session_version FROM users WHERE id = ? FOR UPDATE");
+                $stmt->execute([$userId]);
+                if ((int)$stmt->fetchColumn() !== (int)$_SESSION['session_version']) {
+                    throw new RuntimeException('Session inzwischen ungültig');
                 }
-            }
-            if ($hadDevice) {
-                issue_device_cookie($pdo, (int)$userId, $newVersion);
+
+                [$selector, $validator] = email_change_create_token(
+                    $pdo, (int)$userId, 'confirm', (string)$row['email'], $newEmail
+                );
+                $pdo->commit();
+
+                send_email_change_confirm_mail(
+                    $newEmail,
+                    (string)$row['username'],
+                    email_change_url('confirm', $selector, $validator)
+                );
             }
 
-            // Audit-Log schreiben
-            $logSql = "INSERT INTO audit_logs (user_id, action, ip_address) VALUES (?, 'EMAIL_CHANGED', ?)";
-            $pdo->prepare($logSql)->execute([$userId, client_ip()]);
-
-            $success = "E-Mail-Adresse erfolgreich geändert. Alle anderen Geräte wurden abgemeldet.";
+            $success = "Fast geschafft: Falls die Adresse verfügbar ist, haben wir dir einen "
+                     . "Bestätigungslink an " . mask_email($newEmail) . " geschickt. "
+                     . "Erst nach dem Klick darauf (innerhalb von 24 Stunden) wird sie übernommen.";
 
         } catch (PDOException | RuntimeException $e) {
             if ($pdo->inTransaction()) {
@@ -143,7 +127,8 @@ declare(strict_types=1);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login System</title>
+    <title>E-Mail ändern – FPV Spots Germany</title>
+    <meta name="robots" content="noindex, nofollow">
     <?php include $_SERVER['DOCUMENT_ROOT'] . '/public/includes/head_assets.php'; ?>
 </head>
 <body class="bg-dark text-light">
@@ -151,9 +136,9 @@ declare(strict_types=1);
         <div class="card bg-secondary text-white p-4" style="max-width: 400px; margin: auto;">
 
             <?php if (isset($success)): ?>
-                <div class="alert alert-success"><?= htmlspecialchars($success) ?></div>
+                <div class="alert alert-success"><?= htmlspecialchars($success, ENT_QUOTES, 'UTF-8') ?></div>
             <?php else: ?>
-                <div class="alert alert-danger"><?= htmlspecialchars($error) ?></div>
+                <div class="alert alert-danger"><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></div>
             <?php endif; ?>
 
             <a href="/dashboard.php" class="btn btn-primary mt-2">Zum Dashboard</a>

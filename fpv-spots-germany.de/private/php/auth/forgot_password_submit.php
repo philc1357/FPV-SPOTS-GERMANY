@@ -8,6 +8,7 @@ require_once __DIR__ . "/../core/session_init.php";
 require_once __DIR__ . '/../core/db.php';
 require_once __DIR__ . '/../core/session_guard.php';
 require_once __DIR__ . '/../core/rate_limit.php';
+require_once __DIR__ . '/../core/password_reset.php';
 
 // =============================================================
 // Mindestdauer gegen Konto-Erkennung über die Antwortzeit
@@ -128,12 +129,6 @@ function reserve_reset_request(PDO $pdo, string $email, string $ip): string
 // =============================================================
 function create_reset_url(PDO $pdo, string $email): ?string
 {
-    // Abgelaufene Tokens aller User bereinigen
-    $pdo->exec("DELETE FROM password_reset_tokens WHERE expires_at < NOW()");
-
-    $selector  = bin2hex(random_bytes(16));
-    $validator = bin2hex(random_bytes(32));
-
     $pdo->beginTransaction();
     try {
         $stmt = $pdo->prepare("SELECT id FROM users WHERE email = ? LIMIT 1 FOR UPDATE");
@@ -145,15 +140,8 @@ function create_reset_url(PDO $pdo, string $email): ?string
             return null;
         }
 
-        // Alte Tokens löschen
-        $pdo->prepare("DELETE FROM password_reset_tokens WHERE user_id = ?")->execute([$userId]);
-
-        // Gültigkeit 1 Stunde – in SQL berechnet, da die DB in UTC und
-        // PHP in Europe/Berlin läuft (PHP-date() wäre um 1–2 h verschoben)
-        $pdo->prepare(
-            "INSERT INTO password_reset_tokens (selector, validator_hash, user_id, expires_at)
-             VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))"
-        )->execute([$selector, hash('sha256', $validator), $userId]);
+        // Token-Erzeugung: private/php/core/password_reset.php
+        $url = create_password_reset_url($pdo, (int)$userId);
 
         $pdo->commit();
     } catch (PDOException $e) {
@@ -163,8 +151,7 @@ function create_reset_url(PDO $pdo, string $email): ?string
         throw $e;
     }
 
-    return "https://fpv-spots-germany.de/reset_password.php?selector="
-         . urlencode($selector) . "&validator=" . urlencode($validator);
+    return $url;
 }
 
 // =============================================================

@@ -40,7 +40,7 @@ $userData = $stmt->fetch();
     <main class="container mt-5">
         <div class="fsg-card" style="max-width: 440px; margin: auto;">
         <h1 class="fsg-h2">E-Mail ändern</h1>
-        <p>Aktuelle Email: <span><b class="text-primary"><?= htmlspecialchars($userData['email'] ?? '') ?></b></span></p>
+        <p>Aktuelle Email: <span><b class="text-primary"><?= htmlspecialchars($userData['email'] ?? '', ENT_QUOTES, 'UTF-8') ?></b></span></p>
         <form action="/private/php/account/change_email_submit.php" method="post">
             <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_token'] ?>">
             <!-- Autofill unterbinden: Die Passwort-Bestätigung soll bewusst
@@ -53,9 +53,13 @@ $userData = $stmt->fetch();
                    Wird serverseitig nicht ausgewertet. -->
             <input type="text" name="pm_username" value="<?= $username ?>" autocomplete="username" class="d-none" tabindex="-1" aria-hidden="true">
             <label for="new_email" class="mb-2">Neue Email:</label>
-            <input id="new_email" type="email" class="form-control mb-2" name="new_email" minlength="10" maxlength="100" required autocomplete="off">
+            <input id="new_email" type="email" class="form-control mb-2" name="new_email" maxlength="255" required autocomplete="off">
             <label for="current_password" class="mb-2">Aktuelles Passwort zur Bestätigung:</label>
-            <input id="current_password" type="password" class="form-control mb-2" name="current_password" maxlength="50" required autocomplete="new-password">
+            <input id="current_password" type="password" class="form-control mb-2" name="current_password" maxlength="72" required autocomplete="new-password">
+            <p class="small mb-3">
+                Wir schicken dir einen Bestätigungslink an die neue Adresse. Erst nach dem Klick
+                darauf wird sie übernommen. Danach wirst du auf allen Geräten abgemeldet.
+            </p>
             <button type="submit" class="btn btn-primary">Bestätigen</button>
             <a href="/dashboard.php" class="btn btn-outline-secondary">Zurück</a>
         </form>

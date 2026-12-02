@@ -49,7 +49,11 @@ $userId     = (int)$_SESSION['user_id'];
             <label for="new_username" class="mb-2">Neuer Benutzername:</label>
             <input id="new_username" type="text" class="form-control mb-2" name="new_username" autocomplete="off" minlength="5" maxlength="50" required>
             <label for="current_password" class="mb-2">Aktuelles Passwort zur Bestätigung:</label>
-            <input id="current_password" type="password" class="form-control mb-2" name="current_password" maxlength="50" required autocomplete="new-password">
+            <input id="current_password" type="password" class="form-control mb-2" name="current_password" maxlength="72" required autocomplete="new-password">
+            <p class="small mb-3">
+                Erlaubt: 5–50 Zeichen, Buchstaben, Zahlen, _ und -. Der Name lässt sich nur
+                einmal in 30 Tagen ändern und gilt auch als Login-Name.
+            </p>
             <button type="submit" class="btn btn-primary">Bestätigen</button>
             <a href="/dashboard.php" class="btn btn-outline-secondary">Zurück</a>
         </form>

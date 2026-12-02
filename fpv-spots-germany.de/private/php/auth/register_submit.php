@@ -6,6 +6,7 @@ require_once __DIR__ . '/../core/db.php';
 require_once __DIR__ . '/../core/password_blacklist.php';
 require_once __DIR__ . '/../core/redirect.php';
 require_once __DIR__ . '/../core/rate_limit.php';
+require_once __DIR__ . '/../core/username_rules.php';
 
 function register_flash_redirect(string $type, string $msg, string $redirect, bool $reopen): void {
     $_SESSION['register_flash'] = ['type' => $type, 'msg' => $msg];
@@ -48,6 +49,8 @@ if (empty($username) || empty($email) || empty($pass1) || empty($pass2)) {
 } elseif (strlen($username) < 5 || strlen($username) > 50
        || !preg_match('/^[a-zA-Z0-9_\-]+$/', $username)) {
     register_flash_redirect('danger', 'Benutzername: 5–50 Zeichen, nur Buchstaben, Zahlen, _ und -.', $redirectRaw, true);
+} elseif (username_is_reserved($username)) {
+    register_flash_redirect('danger', 'Dieser Benutzername ist reserviert. Bitte wähle einen anderen.', $redirectRaw, true);
 } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 255) {
     register_flash_redirect('danger', 'Bitte eine gültige E-Mail-Adresse eingeben.', $redirectRaw, true);
 } elseif (!hash_equals($pass1, $pass2)) {
