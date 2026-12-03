@@ -198,11 +198,10 @@ try {
 
     // Legende-Cookies aktualisieren: Typ und Schwierigkeit des neuen Spots aktivieren,
     // damit der Marker nach dem Redirect nicht durch den Filter versteckt wird.
-    $allLegendTypes = ['Bando', 'Feld', 'Gebirge', 'Park', 'Verein', 'Wasser', 'Sonstige'];
     $allLegendDiffs = ['Anfänger', 'Mittel', 'Fortgeschritten', 'Profi'];
     $legendTypes = isset($_COOKIE['legend_types'])
-        ? array_values(array_intersect(explode(',', $_COOKIE['legend_types']), $allLegendTypes))
-        : $allLegendTypes;
+        ? array_values(array_intersect(explode(',', $_COOKIE['legend_types']), $allowedTypes))
+        : $allowedTypes;
     $legendDiffs = isset($_COOKIE['legend_diffs'])
         ? array_values(array_intersect(explode(',', $_COOKIE['legend_diffs']), $allLegendDiffs))
         : $allLegendDiffs;
