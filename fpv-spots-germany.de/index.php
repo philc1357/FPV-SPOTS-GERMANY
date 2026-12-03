@@ -262,7 +262,7 @@ if (!empty($_SESSION['spot_error'])) {
      Offcanvas: Spot erstellen
      Wird nach Karten-Klick geöffnet, Koordinaten bereits gesetzt
 ============================================================ -->
-<div class="offcanvas offcanvas-bottom" tabindex="-1" id="createSpotOffcanvas" style="height: 50dvh;" aria-labelledby="createSpotLabel">
+<div class="offcanvas offcanvas-bottom" tabindex="-1" id="createSpotOffcanvas" aria-labelledby="createSpotLabel">
     <div class="offcanvas-header border-bottom">
         <h5 class="offcanvas-title" id="createSpotLabel"><i class="bi bi-plus-circle-fill me-2"></i>Neuen Spot erstellen</h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Schliessen"></button>
@@ -284,7 +284,7 @@ if (!empty($_SESSION['spot_error'])) {
 
                 <div class="col-12">
                     <label class="form-label small fw-semibold">Beschreibung *</label>
-                    <textarea name="description" class="form-control" placeholder="Hinweise zu Zugang, Regeln, besonderen Merkmalen oder Copter-Art…" rows="3" minlength="10" maxlength="2000" required></textarea>
+                    <textarea name="description" class="form-control" placeholder="Hinweise zu Zugang, Regeln, besonderen Merkmalen oder Copter-Art…" rows="8" minlength="10" maxlength="2000" required></textarea>
                 </div>
 
                 <div class="col-6">

@@ -375,6 +375,24 @@ body.spot-placing #mapLegend { display: none; }
 }
 
 /* ============================================================
+   Offcanvas "Spot erstellen": fast bildschirmfuellend mit Abstand
+   ringsum, am Desktop auf 900px begrenzt und zentriert. Faehrt
+   weiterhin von unten ein, der Formularbereich scrollt selbst.
+   ============================================================ */
+#createSpotOffcanvas {
+    top: .75rem;
+    right: .75rem;
+    bottom: .75rem;
+    left: .75rem;
+    height: auto;
+    max-height: none;
+    max-width: 900px;
+    margin-inline: auto;
+    border: 1px solid var(--fsg-line);
+    border-radius: var(--fsg-radius);
+}
+
+/* ============================================================
    DIPUL-Geozonen-Overlay
    ============================================================ */
 
