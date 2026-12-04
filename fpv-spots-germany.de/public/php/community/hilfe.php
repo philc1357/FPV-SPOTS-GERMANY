@@ -45,7 +45,7 @@ $csrfToken  = $_SESSION['csrf_token'];
                 <p>
                     Die <a href="/">Startseite</a> ist eine Vollbild-Karte mit allen
                     eingetragenen Spots. Jeder Marker steht für einen Spot: Die <strong>Farbe</strong>
-                    zeigt den Spot-Typ (Bando, Feld, Gebirge, Park, Wald, Windpark, Sonstige), der farbige
+                    zeigt den Spot-Typ (Bando, Bauwerk, Steinbruch/Tagebau, Feld, Park &amp; Spielplatz, Wald, Windpark, Berge &amp; Aussicht, Sonstige), der farbige
                     <strong>Ring</strong> die Schwierigkeit (Anfänger, Mittel, Fortgeschritten, Profi).
                 </p>
                 <ul>
@@ -54,7 +54,9 @@ $csrfToken  = $_SESSION['csrf_token'];
                         Satellitenansicht hilft, Gelände und Bebauung vorab einzuschätzen.</li>
                     <li><strong>Legende &amp; Filter:</strong> Über die Legende blendest du Spots nach Typ,
                         Schwierigkeit und Coptergröße (Tinywhoop, 2–3 Zoll, 4–5 Zoll, 5+ Zoll) ein und aus.
-                        Deine Auswahl wird gespeichert und ist beim nächsten Besuch wieder aktiv.</li>
+                        Unter <em>Muss haben</em> wählst du Merkmale wie Dives, enge Gaps oder Indoor (der Spot
+                        braucht alle angehakten), unter <em>Meiden</em> blendest du Spots z.&nbsp;B. mit vielen
+                        Menschen oder Kameras aus. Deine Auswahl wird gespeichert und ist beim nächsten Besuch wieder aktiv.</li>
                     <li><strong>Zu meinem Standort:</strong> Mit dem Standort-Button springst du zu deiner
                         aktuellen Position, um Spots in der Nähe zu finden. Dein Standort bleibt lokal im
                         Browser und wird nicht gespeichert.</li>

@@ -93,10 +93,11 @@ DocumentRoot /pfad/zum/projekt/fpv-spots-germany.de
 
 ### Karte & Spots
 - Interaktive Vollbild-Karte mit Spot-Markern (Leaflet + OpenStreetMap / Esri Satellit)
-- Spot-Kategorien: Bando, Feld, Gebirge, Park, Wald, Windpark, Sonstige
+- Spot-Kategorien: Bando, Bauwerk, Steinbruch/Tagebau, Feld, Park & Spielplatz, Wald, Windpark, Berge & Aussicht, Sonstige (zentral in `private/php/core/spot_types.php`)
+- Spot-Merkmale (optional, mehrere je Spot): Dives, enge Gaps, Full-Send, Cinematic, Indoor sowie Hinweise Wasser, abgelegen, viele Menschen, Kamera/Security, Straße/Autobahn nah, nur sonntags
 - Schwierigkeitsgrade: Anfänger, Mittel, Fortgeschritten, Profi
 - Coptergröße je Spot: Tinywhoop, 2–3 Zoll, 4–5 Zoll, 5+ Zoll
-- Filterbare Kartenlegende (Typ, Schwierigkeit und Coptergröße, persistiert per Cookie)
+- Filterbare Kartenlegende (Typ, Schwierigkeit, Coptergröße und Merkmale – „muss haben“ = alle, „meiden“ = ausblenden; persistiert per Cookie)
 - Standortanzeige (nur lokal im Browser, nicht gespeichert)
 - Spot-Favoriten: Spots merken und im Dashboard abrufen
 
@@ -343,7 +344,7 @@ Das Schema (`database_raw.sql`, mit Daten `database_full.sql`) enthält folgende
 | Tabelle | Beschreibung |
 |---------|-------------|
 | `users` | Benutzerkonten (username, email, password_hash, bio, avatar (Dateiname), admin-Flag, private-Flag, last_seen, terms_accepted_at, session_version) |
-| `spots` | FPV-Spots mit Koordinaten, Typ, Schwierigkeit, Coptergröße, Parkinformationen und automatisch ermitteltem `bundesland` |
+| `spots` | FPV-Spots mit Koordinaten, Typ, Schwierigkeit, Coptergröße, Merkmalen (`features`, SET), Parkinformationen und automatisch ermitteltem `bundesland` |
 | `comments` | Kommentare zu Spots |
 | `ratings` | Sternebewertungen (1 Bewertung pro Nutzer pro Spot) |
 | `spot_images` | Hochgeladene Bilder, verknüpft mit Spot und Nutzer |
