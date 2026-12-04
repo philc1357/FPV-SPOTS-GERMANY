@@ -13,6 +13,7 @@ require_once __DIR__ . '/../core/bundesland.php';
 require_once __DIR__ . '/upload_helper.php';
 require_once __DIR__ . '/highlight_helper.php';
 require_once __DIR__ . '/../core/discord.php';
+require_once __DIR__ . '/../core/spot_types.php';
 
 // Nur POST akzeptieren
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -57,6 +58,9 @@ if ($parkingInfo === '') {
 $allowedSizes  = ['Tinywhoop', '2-3 Zoll', '3-5 Zoll', '5+ Zoll'];
 $rawSizes      = is_array($_POST['copter_size'] ?? null) ? $_POST['copter_size'] : [];
 $copterSize    = implode(',', array_values(array_intersect($rawSizes, $allowedSizes)));
+
+// Merkmale: Whitelist-Filterung der Mehrfachauswahl (optional)
+$features      = implode(',', spot_features_valid($_POST['features'] ?? null));
 
 // =============================================================
 // YouTube-Videos einsammeln und validieren (max. SPOT_VIDEOS_MAX URLs)
@@ -123,8 +127,8 @@ foreach (array_keys($photoFiles) as $idx) {
     }
 }
 
-// Erlaubte Enum-Werte (muessen mit Formular UND DB-Schema uebereinstimmen)
-$allowedTypes = ['Bando', 'Feld', 'Gebirge', 'Park', 'Wald', 'Windpark', 'Sonstige'];
+// Erlaubte Enum-Werte (zentral in core/spot_types.php, muss zum DB-Schema passen)
+$allowedTypes = spot_type_names();
 $allowedDiff  = ['Anfänger', 'Mittel', 'Fortgeschritten', 'Profi'];
 
 // Validierung
@@ -176,10 +180,10 @@ $userId = (int)$_SESSION['user_id'];
 
 try {
     $stmt = $pdo->prepare(
-        "INSERT INTO spots (user_id, name, description, latitude, longitude, spot_type, difficulty, parking_info, copter_size)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO spots (user_id, name, description, latitude, longitude, spot_type, difficulty, parking_info, copter_size, features)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     );
-    $stmt->execute([$userId, $name, $description, $lat, $lng, $spotType, $difficulty, $parkingInfo, $copterSize]);
+    $stmt->execute([$userId, $name, $description, $lat, $lng, $spotType, $difficulty, $parkingInfo, $copterSize, $features]);
     $newSpotId = (int)$pdo->lastInsertId();
 
     // YouTube-Videos einfügen (Reihenfolge per position)
@@ -198,17 +202,16 @@ try {
 
     // Legende-Cookies aktualisieren: Typ und Schwierigkeit des neuen Spots aktivieren,
     // damit der Marker nach dem Redirect nicht durch den Filter versteckt wird.
+    // Typen: legend_types_hidden fuehrt die ABGEWAEHLTEN Typen (neue Kategorien
+    // sind so automatisch sichtbar) – der Typ des neuen Spots fliegt dort raus.
+    // Merkmal-Filter: "muss haben" behaelt nur Merkmale, die der neue Spot hat,
+    // "meiden" verliert die Merkmale, die er hat.
     $allLegendDiffs = ['Anfänger', 'Mittel', 'Fortgeschritten', 'Profi'];
-    $legendTypes = isset($_COOKIE['legend_types'])
-        ? array_values(array_intersect(explode(',', $_COOKIE['legend_types']), $allowedTypes))
-        : $allowedTypes;
+    $hiddenTypes = array_values(array_diff(legend_cookie_list('legend_types_hidden', $allowedTypes), [$spotType]));
     $legendDiffs = isset($_COOKIE['legend_diffs'])
         ? array_values(array_intersect(explode(',', $_COOKIE['legend_diffs']), $allLegendDiffs))
         : $allLegendDiffs;
 
-    if (!in_array($spotType, $legendTypes, true)) {
-        $legendTypes[] = $spotType;
-    }
     if (!in_array($difficulty, $legendDiffs, true)) {
         $legendDiffs[] = $difficulty;
     }
@@ -221,7 +224,12 @@ try {
         'secure'   => true,
         'samesite' => 'Lax',
     ];
-    setcookie('legend_types', implode(',', $legendTypes), $legendCookieOpts);
+    setcookie('legend_types_hidden', implode(',', $hiddenTypes), $legendCookieOpts);
+    $spotFeatures = spot_features_split($features);
+    $featReq  = array_values(array_intersect(legend_cookie_list('legend_feat_req', spot_features_of('flight')), $spotFeatures));
+    $featHide = array_values(array_diff(legend_cookie_list('legend_feat_hide', spot_features_of('warn')), $spotFeatures));
+    setcookie('legend_feat_req', implode(',', $featReq), $legendCookieOpts);
+    setcookie('legend_feat_hide', implode(',', $featHide), $legendCookieOpts);
     setcookie('legend_diffs', implode(',', $legendDiffs), $legendCookieOpts);
 
     // -------------------------------------------------------------

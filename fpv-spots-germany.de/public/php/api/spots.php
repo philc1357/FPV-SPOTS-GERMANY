@@ -16,6 +16,7 @@ require_once __DIR__ . "/../../../private/php/core/auth_check.php"; // Remember-
 require_once __DIR__ . '/../../../private/php/core/db.php';
 require_once __DIR__ . '/../../../private/php/core/bundesland.php';
 require_once __DIR__ . '/../../../private/php/core/discord.php';
+require_once __DIR__ . '/../../../private/php/core/spot_types.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -68,7 +69,7 @@ if ($method === 'GET') {
         $stmt = $pdo->prepare(
             "SELECT s.id, s.user_id, s.name, s.description,
                     s.latitude, s.longitude, s.spot_type, s.difficulty,
-                    s.copter_size, s.parking_info, s.created_at, u.username
+                    s.copter_size, s.features, s.parking_info, s.created_at, u.username
              FROM spots s
              JOIN users u ON s.user_id = u.id
              WHERE s.user_id = ?
@@ -80,7 +81,7 @@ if ($method === 'GET') {
         $stmt = $pdo->prepare(
             "SELECT s.id, s.user_id, s.name, s.description,
                     s.latitude, s.longitude, s.spot_type, s.difficulty,
-                    s.copter_size, s.parking_info, s.created_at, u.username
+                    s.copter_size, s.features, s.parking_info, s.created_at, u.username
              FROM spots s
              JOIN users u ON s.user_id = u.id
              WHERE (s.is_private = 0 OR s.user_id = ?)" . $bboxSql . "
@@ -122,7 +123,7 @@ if ($method === 'POST') {
     $longitude   = post_str('longitude');
 
     // Erlaubte Enum-Werte (serverseitige Validierung – nie nur Client vertrauen!)
-    $allowedTypes = ['Bando', 'Feld', 'Gebirge', 'Park', 'Wald', 'Windpark', 'Sonstige'];
+    $allowedTypes = spot_type_names();
     $allowedDiff  = ['Anfänger', 'Mittel', 'Fortgeschritten', 'Profi'];
 
     // Validierung
@@ -174,7 +175,7 @@ if ($method === 'POST') {
         $stmt = $pdo->prepare(
             "SELECT s.id, s.user_id, s.name, s.description,
                     s.latitude, s.longitude, s.spot_type, s.difficulty,
-                    s.copter_size, s.parking_info, s.created_at, u.username
+                    s.copter_size, s.features, s.parking_info, s.created_at, u.username
              FROM spots s
              JOIN users u ON s.user_id = u.id
              WHERE s.id = ?"

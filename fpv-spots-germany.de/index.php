@@ -6,6 +6,7 @@ declare(strict_types=1);
 require_once __DIR__ . "/private/php/core/session_init.php";
 require_once __DIR__ . '/private/php/core/auth_check.php';
 require_once __DIR__ . '/private/php/core/geozones.php';
+require_once __DIR__ . '/private/php/core/spot_types.php';
 
 // CSRF-Token einmalig pro Session generieren
 if (empty($_SESSION['csrf_token'])) {
@@ -18,12 +19,15 @@ $userId     = (int)($_SESSION['user_id'] ?? 0);
 $csrfToken  = $_SESSION['csrf_token'];
 
 // Legende-Filter aus Cookie (Default: alle aktiv)
-$allTypes = ['Bando', 'Feld', 'Gebirge', 'Park', 'Wald', 'Windpark', 'Sonstige'];
+// Kategorien als Negativliste (legend_types_hidden): neue Kategorien sind
+// damit automatisch sichtbar. Das alte legend_types wird ignoriert.
+$allTypes = spot_type_names();
 $allDiffs = ['Anfänger', 'Mittel', 'Fortgeschritten', 'Profi'];
 $allSizes = ['Tinywhoop', '2-3 Zoll', '3-5 Zoll', '5+ Zoll'];
-$legendTypes = isset($_COOKIE['legend_types'])
-    ? array_intersect(explode(',', $_COOKIE['legend_types']), $allTypes)
-    : $allTypes;
+$legendTypes = array_diff($allTypes, legend_cookie_list('legend_types_hidden', $allTypes));
+// Merkmale: Default leer = kein Filter
+$legendFeatReq  = legend_cookie_list('legend_feat_req', spot_features_of('flight'));
+$legendFeatHide = legend_cookie_list('legend_feat_hide', spot_features_of('warn'));
 $legendDiffs = isset($_COOKIE['legend_diffs'])
     ? array_intersect(explode(',', $_COOKIE['legend_diffs']), $allDiffs)
     : $allDiffs;
@@ -114,11 +118,11 @@ if (!empty($_SESSION['spot_error'])) {
     <div id="legendContent" hidden>
         <hr>
         <?php
-        $typeColors = ['Bando'=>'#4b4e5a','Feld'=>'#ffe224','Gebirge'=>'#b1602d','Park'=>'#4ab52c','Wald'=>'#2d6a4f','Windpark'=>'#74c2e0','Sonstige'=>'#ffffff'];
-        foreach ($typeColors as $type => $color):
-            $chk = in_array($type, $legendTypes) ? ' checked' : '';
+        foreach (spot_type_names() as $type):
+            $chk = in_array($type, $legendTypes, true) ? ' checked' : '';
+            $typeH = htmlspecialchars($type, ENT_QUOTES, 'UTF-8');
         ?>
-        <label><span class="legend-dot" style="background:<?= $color ?>"></span><?= $type ?><input type="checkbox" class="legend-cb" data-filter="type" value="<?= $type ?>"<?= $chk ?>></label><br>
+        <label><span class="legend-dot" style="background:<?= spot_type_color($type) ?>"></span><?= $typeH ?><input type="checkbox" class="legend-cb" data-filter="type" value="<?= $typeH ?>"<?= $chk ?>></label><br>
         <?php endforeach; ?>
         <hr class="border-secondary my-3">
         <?php
@@ -133,6 +137,39 @@ if (!empty($_SESSION['spot_error'])) {
             $chk = in_array($size, $legendSizes) ? ' checked' : '';
         ?>
         <label><?= htmlspecialchars($size, ENT_QUOTES, 'UTF-8') ?><input type="checkbox" class="legend-cb" data-filter="size" value="<?= htmlspecialchars($size, ENT_QUOTES, 'UTF-8') ?>"<?= $chk ?>></label><br>
+        <?php endforeach; ?>
+
+        <!-- ----------------------------------------------------------
+             Merkmal-Filter (eingeklappt)
+
+             "Muss haben": Spot braucht ALLE angehakten Flug-Merkmale.
+             "Meiden": Spots mit einem angehakten Warn-Merkmal werden
+             ausgeblendet. Ohne Haken wird nichts gefiltert.
+             ---------------------------------------------------------- -->
+        <?php
+        $featGroups = [
+            'req'  => ['title' => 'Muss haben', 'icon' => 'bi-airplane', 'feats' => spot_features_of('flight'), 'sel' => $legendFeatReq],
+            'hide' => ['title' => 'Meiden',     'icon' => 'bi-exclamation-triangle', 'feats' => spot_features_of('warn'), 'sel' => $legendFeatHide],
+        ];
+        foreach ($featGroups as $fgKey => $fg):
+            $fgOpen = !empty($fg['sel']);
+        ?>
+        <hr class="border-secondary my-3">
+        <button class="legend-collapse-btn<?= $fgOpen ? '' : ' collapsed' ?>" type="button"
+                data-bs-toggle="collapse" data-bs-target="#legendFeat-<?= $fgKey ?>"
+                aria-expanded="<?= $fgOpen ? 'true' : 'false' ?>" aria-controls="legendFeat-<?= $fgKey ?>">
+            <i class="bi <?= $fg['icon'] ?>" aria-hidden="true"></i> <?= $fg['title'] ?>
+            <span class="legend-feat-count" data-count-for="feat-<?= $fgKey ?>"><?= $fg['sel'] ? count($fg['sel']) : '' ?></span>
+            <i class="bi bi-chevron-down ms-auto legend-collapse-arrow" aria-hidden="true"></i>
+        </button>
+        <div class="collapse<?= $fgOpen ? ' show' : '' ?>" id="legendFeat-<?= $fgKey ?>">
+            <?php foreach ($fg['feats'] as $feat):
+                $chk   = in_array($feat, $fg['sel'], true) ? ' checked' : '';
+                $featH = htmlspecialchars($feat, ENT_QUOTES, 'UTF-8');
+            ?>
+            <label><?= $featH ?><input type="checkbox" class="legend-cb" data-filter="feat-<?= $fgKey ?>" value="<?= $featH ?>"<?= $chk ?>></label><br>
+            <?php endforeach; ?>
+        </div>
         <?php endforeach; ?>
 
         <!-- ----------------------------------------------------------
@@ -291,13 +328,9 @@ if (!empty($_SESSION['spot_error'])) {
                     <label class="form-label small fw-semibold">Typ *</label>
                     <select name="spot_type" class="form-select" required>
                         <option value="" disabled selected>Bitte wählen</option>
-                        <option value="Bando">Bando</option>
-                        <option value="Feld">Feld</option>
-                        <option value="Gebirge">Gebirge</option>
-                        <option value="Park">Park</option>
-                        <option value="Wald">Wald</option>
-                        <option value="Windpark">Windpark</option>
-                        <option value="Sonstige">Sonstige</option>
+                        <?php foreach (spot_type_names() as $t): $tH = htmlspecialchars($t, ENT_QUOTES, 'UTF-8'); ?>
+                        <option value="<?= $tH ?>"><?= $tH ?></option>
+                        <?php endforeach; ?>
                     </select>
                 </div>
 
@@ -314,10 +347,10 @@ if (!empty($_SESSION['spot_error'])) {
 
                 <div class="col-12">
                     <label class="form-label small fw-semibold">Coptergröße <span class="text-secondary fw-normal">(Mehrfachauswahl)</span></label>
-                    <div class="dropdown">
+                    <div class="dropdown" data-multi-select>
                         <button class="btn btn-outline-secondary dropdown-toggle w-100 text-start"
                                 type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside"
-                                aria-expanded="false" id="createCopterBtn">
+                                aria-expanded="false" id="createCopterBtn" data-placeholder="Alle Größen wählen…">
                             Alle Größen wählen…
                         </button>
                         <ul class="dropdown-menu bg-secondary w-100 p-2" aria-labelledby="createCopterBtn">
@@ -333,6 +366,10 @@ if (!empty($_SESSION['spot_error'])) {
                             <?php endforeach; ?>
                         </ul>
                     </div>
+                </div>
+
+                <div class="col-12">
+                    <?php $featIdPrefix = 'create'; $featSelected = []; include __DIR__ . '/public/includes/spot_features_select.php'; ?>
                 </div>
 
                 <div class="col-12">
@@ -444,6 +481,7 @@ if (!empty($_SESSION['spot_error'])) {
 <meta name="app-is-admin"   content="<?= !empty($_SESSION['is_admin']) ? 'true' : 'false' ?>">
 <meta name="app-csrf-token" content="<?= $csrfToken ?>">
 <meta name="app-pilot-class" content="<?= htmlspecialchars($pilotClass, ENT_QUOTES, 'UTF-8') ?>">
+<meta name="app-spot-types" content="<?= htmlspecialchars(spot_types_json(), ENT_QUOTES, 'UTF-8') ?>">
 
 <!-- ============================================================
      Scripts

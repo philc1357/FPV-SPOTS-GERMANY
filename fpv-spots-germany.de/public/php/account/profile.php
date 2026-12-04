@@ -6,6 +6,7 @@ declare(strict_types=1);
 // =============================================================
 require_once __DIR__ . "/../../../private/php/core/session_init.php";
 require_once __DIR__ . '/../../../private/php/core/auth_check.php';
+require_once __DIR__ . '/../../../private/php/core/spot_types.php';
 
 // Eingeloggt-Check zuerst (Profile nur für eingeloggte Benutzer)
 if (!isset($_SESSION['user_id'])) {
@@ -247,7 +248,7 @@ $memberSince     = date('m.Y', strtotime($profile['created_at']));
 <?php include $_SERVER['DOCUMENT_ROOT'] . '/public/includes/foot_assets.php'; ?>
 <?php include $_SERVER['DOCUMENT_ROOT'] . '/public/includes/map_assets_foot.php'; ?>
 
-<script src="<?= asset('/public/js/pages/profile_spots.js') ?>" data-profile-id="<?= (int)$profileId ?>"></script>
+<script src="<?= asset('/public/js/pages/profile_spots.js') ?>" data-profile-id="<?= (int)$profileId ?>" data-spot-types="<?= htmlspecialchars(spot_types_json(), ENT_QUOTES, 'UTF-8') ?>"></script>
 
 <script src="<?= asset('/public/js/pages/profile_message.js') ?>" data-profile-id="<?= (int)$profileId ?>"></script>
 </body>

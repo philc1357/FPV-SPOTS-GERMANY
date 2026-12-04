@@ -8,6 +8,7 @@ require_once __DIR__ . '/../../../private/php/core/auth_check.php';
 
 require_once __DIR__ . '/../../../private/php/core/db.php';
 require_once __DIR__ . '/../../../private/php/core/geozones.php';
+require_once __DIR__ . '/../../../private/php/core/spot_types.php';
 require_once __DIR__ . '/../../../private/php/core/image_utils.php';
 require_once __DIR__ . '/../../../private/php/core/avatar.php';
 require_once __DIR__ . '/../../../private/php/core/affiliate.php';
@@ -34,7 +35,7 @@ if ($spotId <= 0) {
 $stmt = $pdo->prepare(
     "SELECT s.id, s.user_id, s.name, s.description,
             s.latitude, s.longitude, s.spot_type, s.difficulty,
-            s.copter_size,
+            s.copter_size, s.features,
             s.parking_info, s.parking_updated_by, s.parking_updated_at,
             s.created_at, s.zones_checked_at, u.username,
             pu.username AS parking_editor
@@ -218,19 +219,12 @@ if ($isLoggedIn) {
     $isFavorite = (bool)$stmt->fetchColumn();
 }
 
-// Typ-Farben
-$typeColors = [
-    'Bando'    => '#4b4e5a', 'Feld'     => '#ffe224',
-    'Gebirge'  => '#b1602d', 'Park'     => '#3f9826',
-    'Wald'     => '#2d6a4f', 'Windpark' => '#74c2e0',
-    'Sonstige' => '#ffffff',
-];
 $diffColors = [
     'Anfänger' => 'success', 'Mittel' => 'warning',
     'Fortgeschritten' => 'danger', 'Profi' => 'dark',
 ];
 
-$typeColor     = $typeColors[$spot['spot_type']] ?? '#fd7e14';
+$typeColor     = spot_type_color($spot['spot_type']);
 $diffColor = $diffColors[$spot['difficulty']] ?? 'secondary';
 $createdDate = $spot['created_at'] ? date('d.m.Y', strtotime((string)$spot['created_at'])) : 'Unbekannt';
 
@@ -359,6 +353,13 @@ if ($a3Hint !== null && ($a3Hint['paragraf'] ?? '') !== '') {
                             <span class="fsg-tag"><?= $e(trim($cs)) ?></span>
                         <?php endforeach; ?>
                     <?php endif; ?>
+                    <?php foreach (spot_features_split($spot['features'] ?? '') as $feat): ?>
+                        <?php if (SPOT_FEATURES[$feat] === 'warn'): ?>
+                            <span class="fsg-tag fsg-tag--warn"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><?= $e($feat) ?></span>
+                        <?php else: ?>
+                            <span class="fsg-tag fsg-tag--feat"><?= $e($feat) ?></span>
+                        <?php endif; ?>
+                    <?php endforeach; ?>
                     <a href="#bewertung" class="sd-rating-inline">
                         <i class="bi bi-star-fill" aria-hidden="true"></i>
                         <?php if ($avgText !== null): ?>

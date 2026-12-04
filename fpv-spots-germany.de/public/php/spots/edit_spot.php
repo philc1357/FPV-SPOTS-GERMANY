@@ -5,6 +5,7 @@ declare(strict_types=1);
 // =============================================================
 require_once __DIR__ . "/../../../private/php/core/session_init.php";
 require_once __DIR__ . '/../../../private/php/core/auth_check.php';
+require_once __DIR__ . '/../../../private/php/core/spot_types.php';
 
 if (!isset($_SESSION['user_id'])) {
     header('Location: /');
@@ -32,7 +33,7 @@ if ($spotId <= 0) {
 }
 
 // Spot laden
-$stmt = $pdo->prepare("SELECT id, user_id, name, description, spot_type, difficulty, parking_info, copter_size FROM spots WHERE id = ?");
+$stmt = $pdo->prepare("SELECT id, user_id, name, description, spot_type, difficulty, parking_info, copter_size, features FROM spots WHERE id = ?");
 $stmt->execute([$spotId]);
 $spot = $stmt->fetch();
 
@@ -153,8 +154,8 @@ $videoError = isset($_GET['video_error']);
                             <label for="editType" class="form-label small fw-semibold">Typ *</label>
                             <select id="editType" name="spot_type"
                                     class="form-select" required>
-                                <?php foreach (['Bando','Feld','Gebirge','Park','Wald','Windpark','Sonstige'] as $t): ?>
-                                    <option value="<?= $t ?>" <?= $spot['spot_type'] === $t ? 'selected' : '' ?>><?= $t ?></option>
+                                <?php foreach (spot_type_names() as $t): $tH = htmlspecialchars($t, ENT_QUOTES, 'UTF-8'); ?>
+                                    <option value="<?= $tH ?>" <?= $spot['spot_type'] === $t ? 'selected' : '' ?>><?= $tH ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
@@ -176,10 +177,10 @@ $videoError = isset($_GET['video_error']);
                                 : [];
                         ?>
                         <label class="form-label small fw-semibold">Coptergröße <span class="text-secondary fw-normal">(Mehrfachauswahl)</span></label>
-                        <div class="dropdown">
+                        <div class="dropdown" data-multi-select>
                             <button class="btn btn-outline-secondary dropdown-toggle w-100 text-start"
                                     type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside"
-                                    aria-expanded="false" id="editCopterBtn">
+                                    aria-expanded="false" id="editCopterBtn" data-placeholder="Alle Größen wählen…">
                                 <?= !empty($selectedSizes) ? htmlspecialchars(implode(', ', $selectedSizes), ENT_QUOTES, 'UTF-8') : 'Alle Größen wählen…' ?>
                             </button>
                             <ul class="dropdown-menu bg-secondary w-100 px-4 py-1" aria-labelledby="editCopterBtn">
@@ -197,6 +198,10 @@ $videoError = isset($_GET['video_error']);
                                 <?php endforeach; ?>
                             </ul>
                         </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <?php $featIdPrefix = 'edit'; $featSelected = spot_features_split($spot['features'] ?? ''); include __DIR__ . '/../../includes/spot_features_select.php'; ?>
                     </div>
 
                     <div class="mb-3">

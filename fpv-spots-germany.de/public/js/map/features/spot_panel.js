@@ -3,7 +3,7 @@
 // =============================================================
 import { config, state } from '../state.js';
 import { esc, escNl2br, thumbSrc, getOrCreateOffcanvas } from '../util.js';
-import { TYPE_COLORS, TYPE_TEXT_COLORS } from '../spot_style.js';
+import { TYPE_COLORS, TYPE_TEXT_COLORS, FEATURE_GROUPS, splitFeatures } from '../spot_style.js';
 import { showA3Circle, clearA3Circle } from './a3_circle.js';
 
 /** Haengt die Offcanvas-/Profillink-Handler ein (einmal beim Start) */
@@ -37,6 +37,16 @@ export function initSpotPanel() {
 // ---------------------------------------------------------------
 // Spot-Detail-Offcanvas öffnen
 // ---------------------------------------------------------------
+// Merkmale als Badges: Warn-Merkmale gelb mit Warnsymbol
+function featureBadges(set) {
+    const feats = splitFeatures(set);
+    if (!feats.length) return '';
+    return '<div class="mt-2">' + feats.map(f => FEATURE_GROUPS[f] === 'warn'
+        ? `<span class="badge text-bg-warning me-1"><i class="bi bi-exclamation-triangle-fill"></i> ${esc(f)}</span>`
+        : `<span class="badge text-bg-info me-1">${esc(f)}</span>`
+    ).join('') + '</div>';
+}
+
 export async function openSpotDetail(spot) {
     state.activeSpot = spot;
 
@@ -59,6 +69,7 @@ export async function openSpotDetail(spot) {
             <span class="badge me-1" style="background:${TYPE_COLORS[spot.spot_type] ?? '#fd7e14'};color:${TYPE_TEXT_COLORS[spot.spot_type] ?? '#ffffff'}">${esc(spot.spot_type)}</span>
             <span class="badge text-bg-${diffColor}">${esc(spot.difficulty)}</span>
             ${spot.copter_size ? spot.copter_size.split(',').map(s => `<span class="badge text-bg-secondary ms-1">${esc(s.trim())}</span>`).join('') : ''}
+            ${featureBadges(spot.features)}
         </div>
         <p class="mb-3">${escNl2br(spot.description || 'Keine Beschreibung vorhanden.')}</p>
         <p class="mb-3"><strong>Parkmöglichkeit:</strong><br>${esc(spot.parking_info || 'Unbekannt')}</p>

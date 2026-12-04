@@ -24,6 +24,7 @@ function createFormHasData() {
            form.querySelector('[name="description"]').value.trim() !== '' ||
            form.querySelector('[name="spot_type"]').value !== '' ||
            form.querySelector('[name="difficulty"]').value !== '' ||
+           form.querySelector('[name="features[]"]:checked, [name="copter_size[]"]:checked') !== null ||
            createPhotosSelected();
 }
 

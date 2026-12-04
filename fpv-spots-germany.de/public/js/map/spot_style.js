@@ -2,20 +2,34 @@
 // Spot-Typ → Marker-Farbe und Marker-Icon (ES-Modul)
 // =============================================================
 
-export const TYPE_COLORS = {
-    'Bando':    '#4b4e5a',
-    'Feld':     '#ffe224',
-    'Gebirge':  '#b1602d',
-    'Park':     '#4ab52c',
-    'Wald':     '#2d6a4f',
-    'Windpark': '#74c2e0',
-    'Sonstige': '#ffffff',
-};
+// -------------------------------------------------------------
+// Kategorien und Merkmale kommen vom Server (private/php/core/
+// spot_types.php) ueber den Meta-Tag app-spot-types – hier keine
+// eigene Liste pflegen.
+// -------------------------------------------------------------
+const SPOT_META = (() => {
+    try {
+        return JSON.parse(document.querySelector('meta[name="app-spot-types"]')?.content || '{}');
+    } catch (e) {
+        return {};
+    }
+})();
 
-export const TYPE_TEXT_COLORS = {
-    'Feld':     '#000000',
-    'Sonstige': '#000000',
-};
+export const TYPE_COLORS = Object.fromEntries(
+    Object.entries(SPOT_META.types || {}).map(([t, v]) => [t, v.color])
+);
+
+export const TYPE_TEXT_COLORS = Object.fromEntries(
+    Object.entries(SPOT_META.types || {}).map(([t, v]) => [t, v.text])
+);
+
+/** Merkmal -> Gruppe ('flight' | 'warn') */
+export const FEATURE_GROUPS = SPOT_META.features || {};
+
+/** Zerlegt den SET-Wert aus der API in eine Liste */
+export function splitFeatures(set) {
+    return (set || '').split(',').map(s => s.trim()).filter(Boolean);
+}
 
 export const DIFF_COLORS = {
     'Anfänger':        '#54846c',

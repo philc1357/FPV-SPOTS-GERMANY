@@ -25,13 +25,17 @@ function saveLegendToSession() {
 function sendLegendToSession() {
     clearTimeout(_legendSaveTimer);
     _legendSavePending = false;
-    const types = Array.from(document.querySelectorAll('.legend-cb[data-filter="type"]:checked')).map(cb => cb.value);
-    const diffs = Array.from(document.querySelectorAll('.legend-cb[data-filter="diff"]:checked')).map(cb => cb.value);
-    const sizes = Array.from(document.querySelectorAll('.legend-cb[data-filter="size"]:checked')).map(cb => cb.value);
+    const values = (sel) => Array.from(document.querySelectorAll(sel)).map(cb => cb.value);
+    // Kategorien als Negativliste: neue Kategorien sind damit automatisch sichtbar
+    const hidden_types = values('.legend-cb[data-filter="type"]:not(:checked)');
+    const diffs     = values('.legend-cb[data-filter="diff"]:checked');
+    const sizes     = values('.legend-cb[data-filter="size"]:checked');
+    const feat_req  = values('.legend-cb[data-filter="feat-req"]:checked');
+    const feat_hide = values('.legend-cb[data-filter="feat-hide"]:checked');
     fetch('/api/save_legend.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ types, diffs, sizes }),
+        body: JSON.stringify({ hidden_types, diffs, sizes, feat_req, feat_hide }),
         keepalive: true,
     }).catch(() => {});
 }
@@ -51,6 +55,14 @@ export function closeLegend() {
     document.getElementById('legendArrow').innerHTML = '<i class="bi bi-chevron-down"></i>';
 }
 
+// Zaehler an den eingeklappten Merkmal-Abschnitten ("Meiden 2")
+function updateFeatureCounts() {
+    document.querySelectorAll('[data-count-for]').forEach(el => {
+        const n = document.querySelectorAll(`.legend-cb[data-filter="${el.dataset.countFor}"]:checked`).length;
+        el.textContent = n ? String(n) : '';
+    });
+}
+
 /** Haengt die Legenden-Handler ein (einmal beim Start) */
 export function initLegend() {
     document.addEventListener('visibilitychange', () => {
@@ -62,6 +74,7 @@ export function initLegend() {
     document.querySelectorAll('.legend-cb').forEach(cb => {
         cb.addEventListener('change', () => {
             filterMarkersByType();
+            updateFeatureCounts();
             saveLegendToSession();
         });
     });

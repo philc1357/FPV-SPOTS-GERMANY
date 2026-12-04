@@ -2,7 +2,7 @@
 // Spot-Layer: Marker laden, anzeigen und filtern (ES-Modul)
 // =============================================================
 import { state } from '../state.js';
-import { buildIcon } from '../spot_style.js';
+import { buildIcon, splitFeatures } from '../spot_style.js';
 import { showA3Circle } from '../features/a3_circle.js';
 
 // Marker-Speicher: { spotId: { marker, spot } }
@@ -102,6 +102,13 @@ function addMarker(spot, onSelect) {
 // Spots nach Kategorie filtern (gesteuert ueber die Legende)
 // ---------------------------------------------------------------
 export function filterMarkersByType() {
+    const checked = (filter) => Array.from(
+        document.querySelectorAll(`.legend-cb[data-filter="${filter}"]:checked`)
+    ).map(cb => cb.value);
+    // Merkmale: "muss haben" = alle (UND), "meiden" = keines davon
+    const featReq  = checked('feat-req');
+    const featHide = checked('feat-hide');
+
     const checkedTypes = new Set(
         Array.from(document.querySelectorAll('.legend-cb[data-filter="type"]:checked')).map(cb => cb.value)
     );
@@ -117,7 +124,9 @@ export function filterMarkersByType() {
             if (!spot.copter_size) return true; // Größe nicht angegeben → immer anzeigen
             return spot.copter_size.split(',').some(s => checkedSizes.has(s.trim()));
         })();
-        if (checkedTypes.has(spot.spot_type) && checkedDiffs.has(spot.difficulty) && passesSize) {
+        const feats = new Set(splitFeatures(spot.features));
+        const passesFeat = featReq.every(f => feats.has(f)) && !featHide.some(f => feats.has(f));
+        if (checkedTypes.has(spot.spot_type) && checkedDiffs.has(spot.difficulty) && passesSize && passesFeat) {
             if (!state.map.hasLayer(marker)) state.map.addLayer(marker);
         } else {
             if (state.map.hasLayer(marker)) state.map.removeLayer(marker);

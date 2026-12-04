@@ -4,15 +4,25 @@
 // Wird an derselben Stelle wie zuvor synchron geladen, d. h. das
 // darüberliegende HTML ist beim Ausführen bereits vorhanden.
 // =============================================================
+// -------------------------------------------------------------
+// Mehrfachauswahl-Dropdowns (Coptergröße, Merkmale)
+//
+// Button-Text = gewählte Werte, sonst data-placeholder. Nach einem
+// form.reset() wird der Text ebenfalls zurückgesetzt (das reset-Event
+// feuert vor dem Zurücksetzen, daher setTimeout).
+// -------------------------------------------------------------
 (function () {
-    var checks = document.querySelectorAll('.create-copter-check');
-    var btn = document.getElementById('createCopterBtn');
-    if (!btn) return;
-    checks.forEach(function (cb) {
-        cb.addEventListener('change', function () {
-            var selected = Array.from(checks).filter(c => c.checked).map(c => c.value);
-            btn.textContent = selected.length ? selected.join(', ') : 'Alle Größen wählen…';
-        });
+    document.querySelectorAll('[data-multi-select]').forEach(function (dd) {
+        var btn    = dd.querySelector('[data-placeholder]');
+        var checks = dd.querySelectorAll('input[type="checkbox"]');
+        if (!btn) return;
+        function update() {
+            var selected = Array.from(checks).filter(function (c) { return c.checked; }).map(function (c) { return c.value; });
+            btn.textContent = selected.length ? selected.join(', ') : btn.dataset.placeholder;
+        }
+        checks.forEach(function (cb) { cb.addEventListener('change', update); });
+        var form = dd.closest('form');
+        if (form) form.addEventListener('reset', function () { setTimeout(update, 0); });
     });
 })();
 

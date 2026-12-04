@@ -303,6 +303,9 @@ textarea.fsg-field { resize: none; }
 .fsg-tag--diff-warning { color: var(--fsg-warm);   border-color: rgba(var(--fsg-warm-rgb), .35);   background: rgba(var(--fsg-warm-rgb), .08); }
 .fsg-tag--diff-danger  { color: var(--fsg-danger); border-color: rgba(var(--fsg-danger-rgb), .35); background: rgba(var(--fsg-danger-rgb), .08); }
 .fsg-tag--diff-dark    { color: #C4A7FF;           border-color: rgba(196, 167, 255, .35);         background: rgba(196, 167, 255, .08); }
+/* Spot-Merkmale: Flug-Merkmal mit Akzent-Rand, Warn-Merkmal warm getoent */
+.fsg-tag--feat { border-color: var(--fsg-accent); }
+.fsg-tag--warn { color: var(--fsg-warm); border-color: rgba(var(--fsg-warm-rgb), .35); background: rgba(var(--fsg-warm-rgb), .08); }
 
 /* ------------------------------------------------------------
    B6. Auswahl-Kacheln (Radio als grosse Flaeche, mit .btn-check)

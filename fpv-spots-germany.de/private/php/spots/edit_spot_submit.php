@@ -8,6 +8,7 @@ require_once __DIR__ . "/../core/auth_check.php"; // Remember-Me, Session-Freshn
 
 require_once __DIR__ . '/../core/db.php';
 require_once __DIR__ . '/youtube_helper.php';
+require_once __DIR__ . '/../core/spot_types.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Location: /dashboard.php');
@@ -42,6 +43,9 @@ $allowedSizes = ['Tinywhoop', '2-3 Zoll', '3-5 Zoll', '5+ Zoll'];
 $rawSizes     = is_array($_POST['copter_size'] ?? null) ? $_POST['copter_size'] : [];
 $copterSize   = implode(',', array_values(array_intersect($rawSizes, $allowedSizes)));
 
+// Merkmale: Whitelist-Filterung der Mehrfachauswahl (optional)
+$features     = implode(',', spot_features_valid($_POST['features'] ?? null));
+
 if ($spotId <= 0) {
     header('Location: /dashboard.php');
     exit;
@@ -60,7 +64,7 @@ if (!$row || ((int)$row['user_id'] !== $userId && !$isAdmin)) {
 $spotOwnerId = (int)$row['user_id'];
 
 // Validierung
-$allowedTypes = ['Bando', 'Feld', 'Gebirge', 'Park', 'Wald', 'Windpark', 'Sonstige'];
+$allowedTypes = spot_type_names();
 $allowedDiff  = ['Anfänger', 'Mittel', 'Fortgeschritten', 'Profi'];
 
 if (empty($name) || strlen($name) > 100) {
@@ -133,9 +137,9 @@ try {
     $pdo->beginTransaction();
 
     $stmt = $pdo->prepare(
-        "UPDATE spots SET name = ?, description = ?, spot_type = ?, difficulty = ?, parking_info = ?, copter_size = ? WHERE id = ?"
+        "UPDATE spots SET name = ?, description = ?, spot_type = ?, difficulty = ?, parking_info = ?, copter_size = ?, features = ? WHERE id = ?"
     );
-    $stmt->execute([$name, $description, $spotType, $difficulty, $parkingInfo, $copterSize, $spotId]);
+    $stmt->execute([$name, $description, $spotType, $difficulty, $parkingInfo, $copterSize, $features, $spotId]);
 
     // Videos des Erstellers: alte löschen, neue komplett einfügen
     // (Edit-Form überträgt dessen vollständige Liste; fremde Videos bleiben)

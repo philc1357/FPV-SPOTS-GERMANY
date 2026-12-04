@@ -8,19 +8,16 @@
 (function () {
     const PROFILE_USER_ID = Number(document.currentScript.dataset.profileId);
 
-    const TYPE_COLORS = {
-        'Bando':    '#4b4e5a',
-        'Feld':     '#ffe224',
-        'Gebirge':  '#b1602d',
-        'Park':     '#3f9826',
-        'Wald':     '#2d6a4f',
-        'Windpark': '#74c2e0',
-        'Sonstige': '#ffffff',
-    };
-    const TYPE_TEXT_COLORS = {
-        'Feld':     '#000000',
-        'Sonstige': '#000000',
-    };
+    // Kategorien/Farben kommen vom Server (private/php/core/spot_types.php)
+    // ueber data-spot-types am Script-Tag – hier keine eigene Liste pflegen.
+    let SPOT_META = {};
+    try { SPOT_META = JSON.parse(document.currentScript.dataset.spotTypes || '{}'); } catch (e) {}
+    const TYPE_COLORS = Object.fromEntries(
+        Object.entries(SPOT_META.types || {}).map(([t, v]) => [t, v.color])
+    );
+    const TYPE_TEXT_COLORS = Object.fromEntries(
+        Object.entries(SPOT_META.types || {}).map(([t, v]) => [t, v.text])
+    );
     const DIFF_COLORS = {
         'Anfänger':        '#54846c',
         'Mittel':          '#fcc03c',

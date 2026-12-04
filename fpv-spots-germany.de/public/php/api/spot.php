@@ -13,6 +13,7 @@ require_once __DIR__ . "/../../../private/php/core/auth_check.php"; // Remember-
 
 require_once __DIR__ . '/../../../private/php/core/db.php';
 require_once __DIR__ . '/../../../private/php/core/image_utils.php';
+require_once __DIR__ . '/../../../private/php/core/spot_types.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -116,7 +117,7 @@ if ($method === 'POST') {
         $spotType    = trim(post_str('spot_type'));
         $difficulty  = trim(post_str('difficulty'));
 
-        $allowedTypes = ['Bando', 'Feld', 'Gebirge', 'Park', 'Wald', 'Windpark', 'Sonstige'];
+        $allowedTypes = spot_type_names();
         $allowedDiff  = ['Anfänger', 'Mittel', 'Fortgeschritten', 'Profi'];
 
         if (empty($name) || strlen($name) > 100) {

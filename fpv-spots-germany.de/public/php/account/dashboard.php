@@ -5,6 +5,7 @@ declare(strict_types=1);
 // =============================================================
 require_once __DIR__ . "/../../../private/php/core/session_init.php";
 require_once __DIR__ . '/../../../private/php/core/auth_check.php';
+require_once __DIR__ . '/../../../private/php/core/spot_types.php';
 
 // Eingeloggt-Check zuerst
 if (!isset($_SESSION['user_id'])) {
@@ -82,12 +83,6 @@ $diffColors = [
     'Anfänger' => 'success', 'Mittel' => 'warning',
     'Fortgeschritten' => 'danger', 'Profi' => 'dark',
 ];
-$typeColors = [
-    'Bando'    => '#4b4e5a', 'Feld'     => '#ffe224',
-    'Gebirge'  => '#b1602d', 'Park'     => '#3f9826',
-    'Wald'     => '#2d6a4f', 'Windpark' => '#74c2e0',
-    'Sonstige' => '#ffffff',
-];
 
 $uploadDir   = __DIR__ . '/../../uploads/imgs/';
 $memberSince = $userData['created_at'] ? date('d.m.Y', strtotime((string)$userData['created_at'])) : 'Unbekannt';
@@ -100,9 +95,9 @@ $hasAvatar   = avatar_url($userAvatar) !== null;
  * Gibt eine Spot-Kachel (Foto, Typ, Schwierigkeit, Aktionen) aus.
  * $mode 'own' = eigener Spot (Bearbeiten/Löschen), 'fav' = Favorit (entfernen).
  */
-$renderSpotCard = static function (array $s, string $mode) use ($e, $diffColors, $typeColors, $uploadDir, $csrfToken): void {
+$renderSpotCard = static function (array $s, string $mode) use ($e, $diffColors, $uploadDir, $csrfToken): void {
     $id        = (int)$s['id'];
-    $typeColor = $typeColors[(string)$s['spot_type']] ?? '#fd7e14';
+    $typeColor = spot_type_color((string)$s['spot_type']);
     $diffColor = $diffColors[(string)$s['difficulty']] ?? 'secondary';
     $date      = $mode === 'fav' ? ($s['favorited_at'] ?? null) : ($s['created_at'] ?? null);
     $dateText  = $date ? date('d.m.Y', strtotime((string)$date)) : 'Unbekannt';

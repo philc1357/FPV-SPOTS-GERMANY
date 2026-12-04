@@ -60,7 +60,8 @@ body.spot-placing #mapLegend { display: none; }
     font-size: .8rem;
     line-height: 1.2;
     color: var(--fsg-text);
-    max-width: 185px;
+    /* 200px: Platz fuer "Steinbruch/Tagebau" neben Punkt und Checkbox */
+    max-width: 200px;
 }
 #legendToggle {
     width: 100%;
@@ -107,6 +108,7 @@ body.spot-placing #mapLegend { display: none; }
     border: 1px solid #fff;
     vertical-align: middle;
     margin-right: 6px;
+    flex-shrink: 0; /* lange Typnamen duerfen den Punkt nicht stauchen */
 }
 #mapLegend label {
     display: flex;
@@ -119,6 +121,34 @@ body.spot-placing #mapLegend { display: none; }
     margin-left: auto;
     cursor: pointer;
 }
+
+/* Merkmal-Abschnitte der Legende (Bootstrap-Collapse) */
+#mapLegend .legend-collapse-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-size: .8rem;
+    font-weight: 600;
+    text-align: left;
+}
+#mapLegend .legend-collapse-arrow { transition: transform .15s; }
+#mapLegend .legend-collapse-btn:not(.collapsed) .legend-collapse-arrow { transform: rotate(180deg); }
+#mapLegend .legend-feat-count:not(:empty) {
+    min-width: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--fsg-accent);
+    color: #fff;
+    font-size: .7rem;
+    text-align: center;
+}
+#mapLegend .collapse > label:first-child,
+#mapLegend .collapsing > label:first-child { margin-top: 8px; }
 
 /* Layer-Wechsler: über der Attribution-Zeile.
    z-index auf dem CONTAINER noetig, nicht auf den Kindern: Leaflet gibt
