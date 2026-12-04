@@ -201,6 +201,13 @@ if (!empty($_SESSION['spot_error'])) {
             </p>
         </fieldset>
     </div>
+    <!-- Scroll-Hinweis: Verlauf + Button, solange unter dem sichtbaren
+         Bereich noch Filter liegen (legend.js schaltet .is-visible) -->
+    <div id="legendMore" class="legend-more" aria-hidden="true">
+        <button type="button" id="legendMoreBtn" tabindex="-1">
+            <i class="bi bi-chevron-double-down" aria-hidden="true"></i> Mehr Filter
+        </button>
+    </div>
 </div>
 
 <!-- ============================================================

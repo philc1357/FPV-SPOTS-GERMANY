@@ -88,18 +88,85 @@ body.spot-placing #mapLegend { display: none; }
     padding: 0 14px 10px;
     max-height: min(320px, calc(100dvh - 287px));
     overflow-y: auto;
+    overscroll-behavior: contain; /* Mausrad scrollt nicht die Seite mit */
     scrollbar-width: thin;
-    scrollbar-color: var(--fsg-line-2) transparent;
+    scrollbar-color: var(--fsg-muted) rgba(255, 255, 255, .08);
 }
 #legendContent::-webkit-scrollbar {
-    width: 5px;
+    width: 7px;
 }
 #legendContent::-webkit-scrollbar-track {
-    background: transparent;
+    background: rgba(255, 255, 255, .08);
+    border-radius: 4px;
 }
 #legendContent::-webkit-scrollbar-thumb {
-    background: var(--fsg-line-2);
-    border-radius: 3px;
+    background: var(--fsg-muted);
+    border-radius: 4px;
+}
+#legendContent::-webkit-scrollbar-thumb:hover {
+    background: var(--fsg-text-2);
+}
+
+/* -------------------------------------------------------------
+   Scroll-Hinweis "Mehr Filter"
+
+   Liegt ueber dem unteren Rand der Legende: ein Verlauf deckt die
+   letzte Zeile halb ab, darunter sitzt der Button. Der Verlauf
+   selbst laesst Klicks durch (pointer-events), nur der Button
+   faengt sie ab. legend.js setzt .is-visible, solange unter dem
+   sichtbaren Bereich noch Inhalt liegt.
+   ------------------------------------------------------------- */
+#mapLegend .legend-more {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 60px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 6px;
+    border-radius: 0 0 10px 10px;
+    background: linear-gradient(to bottom,
+        rgba(17, 25, 37, 0) 0%,
+        rgba(17, 25, 37, .92) 55%,
+        rgba(17, 25, 37, .98) 100%);
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity .2s, visibility .2s;
+}
+#mapLegend .legend-more.is-visible {
+    opacity: 1;
+    visibility: visible;
+}
+#legendContent[hidden] ~ .legend-more { display: none; }
+#legendMoreBtn {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 12px;
+    border: 1px solid rgba(var(--fsg-accent-rgb), .6);
+    border-radius: 999px;
+    background: rgba(var(--fsg-accent-rgb), .18);
+    color: var(--fsg-accent-hover);
+    font-size: .72rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+#legendMoreBtn:hover {
+    background: rgba(var(--fsg-accent-rgb), .32);
+    color: #fff;
+}
+#legendMoreBtn .bi { animation: legend-more-bob 1.4s ease-in-out infinite; }
+@keyframes legend-more-bob {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(2px); }
+}
+@media (prefers-reduced-motion: reduce) {
+    #legendMoreBtn .bi { animation: none; }
+    #mapLegend .legend-more { transition: none; }
 }
 #mapLegend .legend-dot {
     display: inline-block;

@@ -53,6 +53,7 @@ export function closeLegend() {
     content.hidden = true;
     document.getElementById('legendToggle').setAttribute('aria-expanded', 'false');
     document.getElementById('legendArrow').innerHTML = '<i class="bi bi-chevron-down"></i>';
+    updateMoreHint();
 }
 
 // Zaehler an den eingeklappten Merkmal-Abschnitten ("Meiden 2")
@@ -60,6 +61,38 @@ function updateFeatureCounts() {
     document.querySelectorAll('[data-count-for]').forEach(el => {
         const n = document.querySelectorAll(`.legend-cb[data-filter="${el.dataset.countFor}"]:checked`).length;
         el.textContent = n ? String(n) : '';
+    });
+}
+
+// ---------------------------------------------------------------
+// Scroll-Hinweis "Mehr Filter"
+//
+// Sichtbar, solange unter dem sichtbaren Bereich der Legende noch
+// Inhalt liegt. Neu geprueft bei Scrollen, Aufklappen der Legende,
+// Auf-/Zuklappen der Merkmal-Abschnitte und Fenstergroesse.
+// ---------------------------------------------------------------
+function updateMoreHint() {
+    const content = document.getElementById('legendContent');
+    const more    = document.getElementById('legendMore');
+    if (!content || !more) return;
+    const rest = content.scrollHeight - content.scrollTop - content.clientHeight;
+    more.classList.toggle('is-visible', !content.hidden && rest > 8);
+}
+
+function initMoreHint() {
+    const content = document.getElementById('legendContent');
+    const btn     = document.getElementById('legendMoreBtn');
+    if (!content || !btn) return;
+
+    content.addEventListener('scroll', updateMoreHint, { passive: true });
+    window.addEventListener('resize', updateMoreHint);
+    content.addEventListener('shown.bs.collapse', updateMoreHint);
+    content.addEventListener('hidden.bs.collapse', updateMoreHint);
+
+    // Klick blaettert um gut eine Bildschirmhoehe der Legende weiter
+    btn.addEventListener('click', () => {
+        const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        content.scrollBy({ top: content.clientHeight * 0.8, behavior: reduce ? 'auto' : 'smooth' });
     });
 }
 
@@ -87,7 +120,10 @@ export function initLegend() {
         content.hidden = !open;
         btn.setAttribute('aria-expanded', open);
         arrow.innerHTML = open ? '<i class="bi bi-chevron-up"></i>' : '<i class="bi bi-chevron-down"></i>';
+        updateMoreHint();
     });
+
+    initMoreHint();
 
     // Legende schließen, wenn das Header-Dropdown aufgeht
     document.addEventListener('show.bs.dropdown', closeLegend);
