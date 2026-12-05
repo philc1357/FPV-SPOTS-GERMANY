@@ -56,7 +56,8 @@ $csrfToken  = $_SESSION['csrf_token'];
                         Schwierigkeit und Coptergröße (Tinywhoop, 2–3 Zoll, 4–5 Zoll, 5+ Zoll) ein und aus.
                         Unter <em>Muss haben</em> wählst du Merkmale wie Dives, enge Gaps oder Indoor (der Spot
                         braucht alle angehakten), unter <em>Meiden</em> blendest du Spots z.&nbsp;B. mit vielen
-                        Menschen oder Kameras aus. Deine Auswahl wird gespeichert und ist beim nächsten Besuch wieder aktiv.</li>
+                        Menschen oder Kameras aus. Eingeloggt filterst du zusätzlich nach <em>Sichtbarkeit</em>
+                        (öffentlich, nur Mitglieder, deine privaten Spots). Deine Auswahl wird gespeichert und ist beim nächsten Besuch wieder aktiv.</li>
                     <li><strong>Zu meinem Standort:</strong> Mit dem Standort-Button springst du zu deiner
                         aktuellen Position, um Spots in der Nähe zu finden. Dein Standort bleibt lokal im
                         Browser und wird nicht gespeichert.</li>
@@ -104,9 +105,17 @@ $csrfToken  = $_SESSION['csrf_token'];
                     jedes Spots können alle angemeldeten Nutzer weitere YouTube-Videos verlinken.
                     Die Koordinaten übernimmt die Karte automatisch.
                 </p>
+                <p>
+                    Über die <strong>Sichtbarkeit</strong> legst du fest, wer den Spot sieht:
+                    <em>Öffentlich</em> (alle Besucher), <em>Nur Mitglieder</em> (alle eingeloggten Nutzer)
+                    oder <em>Nur ich</em> (nur du). Nicht öffentliche Spots tragen auf der Karte ein kleines
+                    Symbol am Marker. Im Discord angekündigt werden nur öffentliche Spots. Beachte:
+                    <em>Nur ich</em> ist kein verschlüsselter Speicher, Administratoren können auch diese
+                    Spots einsehen.
+                </p>
                 <p class="mb-0">
-                    Eigene Spots kannst du jederzeit über die Spot-Seite <strong>bearbeiten</strong> oder
-                    <strong>löschen</strong>.
+                    Eigene Spots kannst du jederzeit über die Spot-Seite <strong>bearbeiten</strong> (auch
+                    die Sichtbarkeit) oder <strong>löschen</strong>.
                 </p>
             </section>
 

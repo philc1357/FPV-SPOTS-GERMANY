@@ -62,9 +62,11 @@ UMAMI_IP_MODE=truncate
 DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/<id>/<token>
 ```
 
-`DISCORD_WEBHOOK_URL` kündigt jeden neuen Spot (Formular und `POST /api/spots.php`)
-als Embed im Community-Discord an (`private/php/core/discord.php`). Der Versand
-läuft nach Request-Ende, ermittelt dabei gleich das Bundesland und ist "best
+`DISCORD_WEBHOOK_URL` kündigt jeden neuen **öffentlichen** Spot (Formular und
+`POST /api/spots.php`) als Embed im Community-Discord an (`private/php/core/discord.php`).
+Mitglieder- und private Spots werden nie gepostet. Nach einem erfolgreichen Post steht
+`spots.discord_announced_at`; wird ein Spot später auf „Öffentlich“ gestellt, holt
+`discord_announce_if_due()` die Ankündigung einmalig nach. Der Versand ist "best
 effort": Fehler landen nur im `error_log`. Links und Bilder nutzen `APP_BASE_URL`.
 
 `APP_BASE_URL` ist die eigene Origin ohne Pfad. Sie wird bewusst **nicht** aus
@@ -96,8 +98,9 @@ DocumentRoot /pfad/zum/projekt/fpv-spots-germany.de
 - Spot-Kategorien: Bando, Bauwerk, Steinbruch/Tagebau, Feld, Park & Spielplatz, Wald, Windpark, Berge & Aussicht, Sonstige (zentral in `private/php/core/spot_types.php`)
 - Spot-Merkmale (optional, mehrere je Spot): Dives, enge Gaps, Full-Send, Cinematic, Indoor sowie Hinweise Wasser, abgelegen, viele Menschen, Kamera/Security, Straße/Autobahn nah, nur sonntags
 - Schwierigkeitsgrade: Anfänger, Mittel, Fortgeschritten, Profi
+- Sichtbarkeit je Spot: Öffentlich, Nur Mitglieder (eingeloggte Nutzer) oder Nur ich (Ersteller); Admins sehen alle Spots. Zentrale Regel in `private/php/core/spot_visibility.php`, Marker-Symbol und Badge für nicht öffentliche Spots
 - Coptergröße je Spot: Tinywhoop, 2–3 Zoll, 4–5 Zoll, 5+ Zoll
-- Filterbare Kartenlegende (Typ, Schwierigkeit, Coptergröße und Merkmale – „muss haben“ = alle, „meiden“ = ausblenden; persistiert per Cookie)
+- Filterbare Kartenlegende (Typ, Schwierigkeit, Coptergröße, Sichtbarkeit für Eingeloggte und Merkmale – „muss haben“ = alle, „meiden“ = ausblenden; persistiert per Cookie)
 - Standortanzeige (nur lokal im Browser, nicht gespeichert)
 - Spot-Favoriten: Spots merken und im Dashboard abrufen
 
@@ -238,6 +241,7 @@ fpv-spots-germany.de/           ← Webroot (Apache DocumentRoot)
         │   ├── session_init.php← Session-Cookie-Härtung
         │   ├── auth_check.php  ← Remember-Me Auto-Login, ToS-Wall
         │   ├── client_ip.php   ← Trusted-Proxy-fähige IP-Erkennung
+        │   ├── spot_visibility.php ← Sichtbarkeitsregel für Spots (öffentlich/Mitglieder/privat)
         │   ├── password_blacklist.php ← Blacklist-Prüfung
         │   ├── mailer.php      ← Kontaktformular-Mailer
         │   ├── mailer_info.php ← Transaktionale Mailer (Passwort-Reset)
@@ -344,7 +348,7 @@ Das Schema (`database_raw.sql`, mit Daten `database_full.sql`) enthält folgende
 | Tabelle | Beschreibung |
 |---------|-------------|
 | `users` | Benutzerkonten (username, email, password_hash, bio, avatar (Dateiname), admin-Flag, private-Flag, last_seen, terms_accepted_at, session_version) |
-| `spots` | FPV-Spots mit Koordinaten, Typ, Schwierigkeit, Coptergröße, Merkmalen (`features`, SET), Parkinformationen und automatisch ermitteltem `bundesland` |
+| `spots` | FPV-Spots mit Koordinaten, Typ, Schwierigkeit, Coptergröße, Merkmalen (`features`, SET), Parkinformationen, Sichtbarkeit (`visibility`: public/members/private), `discord_announced_at` und automatisch ermitteltem `bundesland` |
 | `comments` | Kommentare zu Spots |
 | `ratings` | Sternebewertungen (1 Bewertung pro Nutzer pro Spot) |
 | `spot_images` | Hochgeladene Bilder, verknüpft mit Spot und Nutzer |
@@ -376,9 +380,9 @@ Alle API-Endpunkte liegen unter `public/php/api/` und antworten mit `Content-Typ
 
 | Methode | Endpunkt | Auth | Beschreibung |
 |---------|----------|------|-------------|
-| `GET` | `/api/spots.php` | nein | Alle Spots laden |
+| `GET` | `/api/spots.php` | nein | Alle für den Aufrufer sichtbaren Spots laden |
 | `POST` | `/api/spots.php` | ja + CSRF | Neuen Spot erstellen |
-| `GET` | `/api/spot.php?id=X` | nein | Einzelnen Spot laden |
+| `GET` | `/api/spot.php?id=X` | nein | Einzelnen Spot laden (nur wenn sichtbar, sonst 404) |
 | `POST` + `_method=PUT` | `/api/spot.php?id=X` | ja + CSRF | Spot bearbeiten (Eigentümer/Admin) |
 | `POST` + `_method=DELETE` | `/api/spot.php?id=X` | ja + CSRF | Spot löschen (Eigentümer/Admin) |
 | `GET` | `/api/messages.php` | ja | Konversationen / Nachrichten abrufen, Polling |
@@ -596,7 +600,7 @@ Sekunde erlaubt und einen identifizierenden User-Agent mit Kontakt verlangt.
 ALTER TABLE `spots`
   ADD COLUMN `bundesland` varchar(30) DEFAULT NULL AFTER `zones_checked_at`,
   ADD COLUMN `bundesland_checked_at` datetime DEFAULT NULL AFTER `bundesland`,
-  ADD KEY `idx_spots_bundesland` (`bundesland`,`is_private`);
+  ADD KEY `idx_spots_bundesland` (`bundesland`,`visibility`);
 ```
 
 ---
