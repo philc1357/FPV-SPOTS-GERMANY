@@ -67,12 +67,15 @@ if ($isLoggedIn && isset($pdo)) {
         $lastSeenNotif = '1970-01-01 00:00:00';
     }
     try {
+        // Sichtbarkeit der Spots: zentrale Regel (spot_visibility.php)
+        require_once __DIR__ . '/../../private/php/core/spot_visibility.php';
+        [$hdrVisSql, $hdrVisParams] = spot_visibility_where('s', (int)$_SESSION['user_id'], !empty($_SESSION['is_admin']));
         $sql = "SELECT 1 FROM (
-                    SELECT MAX(s.created_at) AS c FROM spots s WHERE s.is_private = 0
+                    SELECT MAX(s.created_at) AS c FROM spots s WHERE $hdrVisSql
                     UNION ALL SELECT MAX(c.created_at) FROM comments c
-                              JOIN spots s ON c.spot_id = s.id WHERE s.is_private = 0
+                              JOIN spots s ON c.spot_id = s.id WHERE $hdrVisSql
                     UNION ALL SELECT MAX(r.created_at) FROM ratings r
-                              JOIN spots s ON r.spot_id = s.id WHERE s.is_private = 0
+                              JOIN spots s ON r.spot_id = s.id WHERE $hdrVisSql
                     UNION ALL SELECT MAX(created_at) FROM updates
                     UNION ALL SELECT MAX(created_at) FROM forum_posts
                     UNION ALL SELECT MAX(created_at) FROM user_notifications
@@ -81,7 +84,8 @@ if ($isLoggedIn && isset($pdo)) {
                                 AND read_at IS NULL
                 ) t WHERE t.c IS NOT NULL AND t.c > ? LIMIT 1";
         $nStmt = $pdo->prepare($sql);
-        $nStmt->execute([(int)$_SESSION['user_id'], $lastSeenNotif]);
+        $nStmt->execute(array_merge($hdrVisParams, $hdrVisParams, $hdrVisParams,
+                                    [(int)$_SESSION['user_id'], $lastSeenNotif]));
         $hasUnseenNotifications = (bool)$nStmt->fetchColumn();
     } catch (PDOException $e) {
         error_log('header notifications error: ' . $e->getMessage());

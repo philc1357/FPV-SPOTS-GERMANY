@@ -17,6 +17,9 @@
 //                              angemeldete Funktion (el, event) auf
 //   data-password-toggle       Passwortfeld bekommt einen Augen-Button
 //                              zum Ein-/Ausblenden des Passworts
+//   data-hint-group="id"       Radio-Gruppe: beim Umschalten zeigt das
+//   + data-hint="Text"         Element #id den data-hint des gewaehlten
+//                              Radios (z. B. Sichtbarkeit eines Spots)
 //
 // Wird über public/includes/foot_assets.php auf jeder Seite geladen.
 // =============================================================
@@ -170,6 +173,31 @@
             });
         }
     }
+
+    // ---------------------------------------------------------
+    // Hilfetext einer Radio-Gruppe (data-hint-group / data-hint)
+    // Auch nach form.reset() nachziehen: reset feuert kein change.
+    // ---------------------------------------------------------
+    function updateHint(group) {
+        const target = document.getElementById(group.dataset.hintGroup);
+        const sel = group.querySelector('input[data-hint]:checked');
+        if (target && sel) target.textContent = sel.dataset.hint;
+    }
+
+    document.addEventListener('change', function (e) {
+        if (!(e.target instanceof HTMLInputElement) || !e.target.dataset.hint) return;
+        const group = e.target.closest('[data-hint-group]');
+        if (group) updateHint(group);
+    });
+
+    document.addEventListener('reset', function (e) {
+        if (!(e.target instanceof HTMLFormElement)) return;
+        const form = e.target;
+        // Reset setzt die Werte erst nach dem Event zurueck
+        setTimeout(function () {
+            form.querySelectorAll('[data-hint-group]').forEach(updateHint);
+        }, 0);
+    });
 
     function initPasswordToggles() {
         document.querySelectorAll('input[data-password-toggle]').forEach(enhancePasswordInput);

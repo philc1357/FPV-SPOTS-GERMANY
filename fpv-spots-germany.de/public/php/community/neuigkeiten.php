@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../../private/php/core/session_init.php';
 require_once __DIR__ . '/../../../private/php/core/auth_check.php';
 require_once __DIR__ . '/../../../private/php/core/db.php';
+require_once __DIR__ . '/../../../private/php/core/spot_visibility.php';
 
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
@@ -13,7 +14,13 @@ $isAdmin    = !empty($_SESSION['is_admin']);
 $username   = htmlspecialchars($_SESSION['username'] ?? '', ENT_QUOTES, 'UTF-8');
 $csrfToken  = $_SESSION['csrf_token'];
 
-$stmt = $pdo->query(
+// Sichtbarkeit: Gaeste nur oeffentliche, Eingeloggte auch Mitglieder- und
+// eigene private Spots, Admins alles (spot_visibility.php)
+$viewerId = (int)($_SESSION['user_id'] ?? 0);
+[$visS,  $visSParams]  = spot_visibility_where('s',  $viewerId, $isAdmin);
+[$visSp, $visSpParams] = spot_visibility_where('sp', $viewerId, $isAdmin);
+
+$stmt = $pdo->prepare(
     "(SELECT 'spot_created' AS event_type,
              s.id          AS spot_id,
              s.name        AS spot_name,
@@ -24,7 +31,7 @@ $stmt = $pdo->query(
              NULL          AS comment_body
       FROM spots s
       JOIN users u ON s.user_id = u.id
-      WHERE s.is_private = 0)
+      WHERE $visS)
      UNION ALL
      (SELECT 'comment_added' AS event_type,
              sp.id           AS spot_id,
@@ -37,7 +44,7 @@ $stmt = $pdo->query(
       FROM comments c
       JOIN users u  ON c.user_id  = u.id
       JOIN spots sp ON c.spot_id  = sp.id
-      WHERE sp.is_private = 0)
+      WHERE $visSp)
      UNION ALL
      (SELECT 'rating_added' AS event_type,
              sp.id          AS spot_id,
@@ -50,10 +57,11 @@ $stmt = $pdo->query(
       FROM ratings r
       JOIN users u  ON r.user_id  = u.id
       JOIN spots sp ON r.spot_id  = sp.id
-      WHERE sp.is_private = 0)
+      WHERE $visSp)
      ORDER BY created_at DESC
      LIMIT 50"
 );
+$stmt->execute(array_merge($visSParams, $visSpParams, $visSpParams));
 $events = $stmt->fetchAll();
 
 ?>

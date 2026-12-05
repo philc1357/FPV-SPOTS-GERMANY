@@ -1,7 +1,7 @@
 // =============================================================
 // Spot-Layer: Marker laden, anzeigen und filtern (ES-Modul)
 // =============================================================
-import { state } from '../state.js';
+import { state, config } from '../state.js';
 import { buildIcon, splitFeatures } from '../spot_style.js';
 import { showA3Circle } from '../features/a3_circle.js';
 
@@ -90,12 +90,25 @@ export async function loadAllSpots({ onSelect, focusSpotId }) {
 function addMarker(spot, onSelect) {
     if (markerStore[spot.id]) return; // schon geladen
     const marker = L.marker([spot.latitude, spot.longitude], {
-        icon: buildIcon(spot.spot_type, spot.difficulty),
+        icon: buildIcon(spot.spot_type, spot.difficulty, spot.visibility),
         title: spot.name,
     }).addTo(state.map);
 
     marker.on('click', () => onSelect(spot));
     markerStore[spot.id] = { marker, spot };
+}
+
+// ---------------------------------------------------------------
+// Sichtbarkeits-Klasse fuer den Legenden-Filter:
+// public / members / own (eigener privater) / others (fremder privater,
+// kommt nur bei Admins aus der API)
+// ---------------------------------------------------------------
+function visibilityClass(spot) {
+    if (spot.visibility === 'members') return 'members';
+    if (spot.visibility === 'private') {
+        return Number(spot.user_id) === config.currentUser ? 'own' : 'others';
+    }
+    return 'public';
 }
 
 // ---------------------------------------------------------------
@@ -118,6 +131,9 @@ export function filterMarkersByType() {
     const checkedSizes = new Set(
         Array.from(document.querySelectorAll('.legend-cb[data-filter="size"]:checked')).map(cb => cb.value)
     );
+    // Sichtbarkeit: Abschnitt gibt es nur eingeloggt – ohne ihn kein Filter
+    const visFilterActive = !!document.querySelector('.legend-cb[data-filter="vis"]');
+    const checkedVis = new Set(checked('vis'));
 
     for (const { marker, spot } of Object.values(markerStore)) {
         const passesSize = (() => {
@@ -126,7 +142,8 @@ export function filterMarkersByType() {
         })();
         const feats = new Set(splitFeatures(spot.features));
         const passesFeat = featReq.every(f => feats.has(f)) && !featHide.some(f => feats.has(f));
-        if (checkedTypes.has(spot.spot_type) && checkedDiffs.has(spot.difficulty) && passesSize && passesFeat) {
+        const passesVis  = !visFilterActive || checkedVis.has(visibilityClass(spot));
+        if (checkedTypes.has(spot.spot_type) && checkedDiffs.has(spot.difficulty) && passesSize && passesFeat && passesVis) {
             if (!state.map.hasLayer(marker)) state.map.addLayer(marker);
         } else {
             if (state.map.hasLayer(marker)) state.map.removeLayer(marker);

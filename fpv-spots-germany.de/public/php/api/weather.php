@@ -27,6 +27,7 @@ require_once __DIR__ . '/../../../private/php/core/session_init.php';
 require_once __DIR__ . '/../../../private/php/core/db.php';        // $pdo + client_ip()
 require_once __DIR__ . '/../../../private/php/core/weather.php';
 require_once __DIR__ . '/../../../private/php/core/session_guard.php';
+require_once __DIR__ . '/../../../private/php/core/spot_visibility.php';
 
 // Entwertete Session still auf Gast setzen (Endpunkt läuft ohne auth_check.php)
 drop_stale_session($pdo);
@@ -60,17 +61,18 @@ if ($spotId === false || $spotId === null || $spotId <= 0) {
 // ---------------------------------------------------------------
 // 3. Koordinate aus der Datenbank
 //
-// Dieselbe Sichtbarkeitsregel wie in api/spot.php: einen privaten
-// Spot sieht nur sein Eigentuemer. Ohne diese Bedingung waere der
-// Endpunkt ein Orakel dafuer, welche Spot-IDs existieren.
+// Dieselbe Sichtbarkeitsregel wie ueberall (spot_visibility.php).
+// Ohne diese Bedingung waere der Endpunkt ein Orakel dafuer, welche
+// Spot-IDs existieren und wo nicht-oeffentliche Spots liegen.
 // ---------------------------------------------------------------
+[$visSql, $visParams] = spot_visibility_where('s', (int) ($_SESSION['user_id'] ?? 0), !empty($_SESSION['is_admin']));
 $stmt = $pdo->prepare(
-    "SELECT latitude, longitude
-     FROM spots
-     WHERE id = ?
-       AND (is_private = 0 OR user_id = ?)"
+    "SELECT s.latitude, s.longitude
+     FROM spots s
+     WHERE s.id = ?
+       AND " . $visSql
 );
-$stmt->execute([$spotId, (int) ($_SESSION['user_id'] ?? 0)]);
+$stmt->execute(array_merge([$spotId], $visParams));
 $spot = $stmt->fetch();
 
 if (!$spot || $spot['latitude'] === null || $spot['longitude'] === null) {

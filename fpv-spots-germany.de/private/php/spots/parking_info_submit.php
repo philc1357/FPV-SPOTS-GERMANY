@@ -7,6 +7,7 @@ require_once __DIR__ . "/../core/session_init.php";
 require_once __DIR__ . "/../core/auth_check.php"; // Remember-Me, Session-Freshness, Admin-Status, ToS-Wall
 
 require_once __DIR__ . '/../core/db.php';
+require_once __DIR__ . '/../core/spot_visibility.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Location: /');
@@ -40,10 +41,8 @@ if (strlen($parkingInfo) > 500) {
     exit;
 }
 
-// Pruefen ob Spot existiert
-$stmt = $pdo->prepare("SELECT id FROM spots WHERE id = ?");
-$stmt->execute([$spotId]);
-if (!$stmt->fetch()) {
+// Existenz + Sichtbarkeit: nicht sichtbar = wie unbekannter Spot (spot_visibility.php)
+if (!spot_check_access($pdo, $spotId, (int)$_SESSION['user_id'], !empty($_SESSION['is_admin']))) {
     header('Location: /');
     exit;
 }

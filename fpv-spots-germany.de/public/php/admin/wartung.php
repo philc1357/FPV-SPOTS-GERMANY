@@ -16,6 +16,7 @@ require_once __DIR__ . '/../../../private/php/core/auth_check.php';
 require_once __DIR__ . '/../../../private/php/core/db.php';
 require_once __DIR__ . '/../../../private/php/core/bundesland.php';
 require_once __DIR__ . '/../../../private/php/core/discord.php';
+require_once __DIR__ . '/../../../private/php/core/spot_visibility.php';
 
 // -------------------------------------------------------------
 // Zugriff: nur eingeloggte Admins – alle anderen sehen eine 404,
@@ -55,7 +56,7 @@ try {
     $offen = count_spots_without_bundesland($pdo);
 
     $stmt = $pdo->prepare(
-        'SELECT s.id, s.name, s.bundesland, s.created_at, u.username
+        'SELECT s.id, s.name, s.bundesland, s.visibility, s.created_at, u.username
            FROM spots s
            JOIN users u ON u.id = s.user_id
           WHERE s.created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)
@@ -180,15 +181,18 @@ $baseUrlOk = discord_base_url() !== '';
                                 </tr>
                             </thead>
                             <tbody>
-                            <?php foreach ($recentSpots as $s): $sid = (int)$s['id']; ?>
+                            <?php foreach ($recentSpots as $s): $sid = (int)$s['id'];
+                                // Nicht-oeffentliche Spots postet discord_notify_new_spot() nicht
+                                $sPublic = $s['visibility'] === 'public'; ?>
                                 <tr>
                                     <td>
                                         <input class="form-check-input" type="checkbox" name="spot_ids[]"
-                                               value="<?= $sid ?>" id="spot-<?= $sid ?>">
+                                               value="<?= $sid ?>" id="spot-<?= $sid ?>"<?= $sPublic ? '' : ' disabled title="Nicht öffentlich – wird nicht gepostet"' ?>>
                                     </td>
                                     <td><?= $sid ?></td>
                                     <td>
                                         <label for="spot-<?= $sid ?>" class="mb-0"><?= $e($s['name']) ?></label>
+                                        <?= spot_visibility_badge($s['visibility']) ?>
                                         <a href="/spot_detail.php?id=<?= $sid ?>" class="ms-1 small" target="_blank" rel="noopener">
                                             <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i><span class="visually-hidden">Spot öffnen</span>
                                         </a>

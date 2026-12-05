@@ -32,10 +32,16 @@ function sendLegendToSession() {
     const sizes     = values('.legend-cb[data-filter="size"]:checked');
     const feat_req  = values('.legend-cb[data-filter="feat-req"]:checked');
     const feat_hide = values('.legend-cb[data-filter="feat-hide"]:checked');
+    const payload   = { hidden_types, diffs, sizes, feat_req, feat_hide };
+    // Sichtbarkeit nur, wenn der Abschnitt existiert (eingeloggt) – sonst
+    // bliebe beim Gast ein leeres Cookie stehen und blendete spaeter alles aus
+    if (document.querySelector('.legend-cb[data-filter="vis"]')) {
+        payload.vis = values('.legend-cb[data-filter="vis"]:checked');
+    }
     fetch('/api/save_legend.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ hidden_types, diffs, sizes, feat_req, feat_hide }),
+        body: JSON.stringify(payload),
         keepalive: true,
     }).catch(() => {});
 }

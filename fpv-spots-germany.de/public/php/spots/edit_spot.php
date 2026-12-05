@@ -6,6 +6,7 @@ declare(strict_types=1);
 require_once __DIR__ . "/../../../private/php/core/session_init.php";
 require_once __DIR__ . '/../../../private/php/core/auth_check.php';
 require_once __DIR__ . '/../../../private/php/core/spot_types.php';
+require_once __DIR__ . '/../../../private/php/core/spot_visibility.php';
 
 if (!isset($_SESSION['user_id'])) {
     header('Location: /');
@@ -37,7 +38,7 @@ if ($spotId <= 0) {
 }
 
 // Spot laden
-$stmt = $pdo->prepare("SELECT id, user_id, name, description, spot_type, difficulty, parking_info, copter_size, features FROM spots WHERE id = ?");
+$stmt = $pdo->prepare("SELECT id, user_id, name, description, spot_type, difficulty, parking_info, copter_size, features, visibility FROM spots WHERE id = ?");
 $stmt->execute([$spotId]);
 $spot = $stmt->fetch();
 
@@ -206,6 +207,10 @@ $videoError = isset($_GET['video_error']);
 
                     <div class="mb-3">
                         <?php $featIdPrefix = 'edit'; $featSelected = spot_features_split($spot['features'] ?? ''); include __DIR__ . '/../../includes/spot_features_select.php'; ?>
+                    </div>
+
+                    <div class="mb-3">
+                        <?php $visIdPrefix = 'edit'; $visSelected = $spot['visibility']; include __DIR__ . '/../../includes/spot_visibility_select.php'; ?>
                     </div>
 
                     <div class="mb-3">

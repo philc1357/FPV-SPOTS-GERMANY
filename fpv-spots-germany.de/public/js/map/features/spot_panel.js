@@ -3,7 +3,7 @@
 // =============================================================
 import { config, state } from '../state.js';
 import { esc, escNl2br, thumbSrc, getOrCreateOffcanvas } from '../util.js';
-import { TYPE_COLORS, TYPE_TEXT_COLORS, FEATURE_GROUPS, splitFeatures } from '../spot_style.js';
+import { TYPE_COLORS, TYPE_TEXT_COLORS, FEATURE_GROUPS, VISIBILITY_META, splitFeatures } from '../spot_style.js';
 import { showA3Circle, clearA3Circle } from './a3_circle.js';
 
 /** Haengt die Offcanvas-/Profillink-Handler ein (einmal beim Start) */
@@ -37,6 +37,14 @@ export function initSpotPanel() {
 // ---------------------------------------------------------------
 // Spot-Detail-Offcanvas öffnen
 // ---------------------------------------------------------------
+// Sichtbarkeit als Badge (nur bei nicht-oeffentlichen Spots).
+// Label/Icon aus der festen Liste VISIBILITY_META, nie aus der API.
+function visibilityBadge(visibility) {
+    if (visibility !== 'members' && visibility !== 'private') return '';
+    const m = VISIBILITY_META[visibility];
+    return `<span class="badge text-bg-dark border border-secondary spot-vis-badge me-1"><i class="bi ${m.icon}" aria-hidden="true"></i> ${esc(m.label)}</span>`;
+}
+
 // Merkmale als Badges: Warn-Merkmale gelb mit Warnsymbol
 function featureBadges(set) {
     const feats = splitFeatures(set);
@@ -66,6 +74,7 @@ export async function openSpotDetail(spot) {
         `${esc(spot.name)} <a href="/spot_detail.php?id=${spot.id}" class="btn btn-outline-light btn-sm ms-2" title="Detailansicht"><i class="bi bi-info-circle"></i> Details anzeigen</a>`;
     document.getElementById('spotDetailBody').innerHTML = `
         <div class="mb-3">
+            ${visibilityBadge(spot.visibility)}
             <span class="badge me-1" style="background:${TYPE_COLORS[spot.spot_type] ?? '#fd7e14'};color:${TYPE_TEXT_COLORS[spot.spot_type] ?? '#ffffff'}">${esc(spot.spot_type)}</span>
             <span class="badge text-bg-${diffColor}">${esc(spot.difficulty)}</span>
             ${spot.copter_size ? spot.copter_size.split(',').map(s => `<span class="badge text-bg-secondary ms-1">${esc(s.trim())}</span>`).join('') : ''}

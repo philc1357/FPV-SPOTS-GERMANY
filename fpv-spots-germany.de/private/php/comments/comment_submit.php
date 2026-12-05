@@ -7,6 +7,7 @@ require_once __DIR__ . "/../core/session_init.php";
 require_once __DIR__ . "/../core/auth_check.php"; // Remember-Me, Session-Freshness, Admin-Status, ToS-Wall
 
 require_once __DIR__ . '/../core/db.php';
+require_once __DIR__ . '/../core/spot_visibility.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Location: /');
@@ -28,6 +29,12 @@ $userId = (int)$_SESSION['user_id'];
 
 if ($spotId <= 0 || strlen($body) < 3 || strlen($body) > 1000) {
     header("Location: /spot_detail.php?id=$spotId");
+    exit;
+}
+
+// Sichtbarkeit: nicht sichtbarer Spot = wie unbekannter Spot (spot_visibility.php)
+if (!spot_check_access($pdo, $spotId, (int)$_SESSION['user_id'], !empty($_SESSION['is_admin']))) {
+    header('Location: /');
     exit;
 }
 

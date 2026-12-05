@@ -9,6 +9,8 @@ require_once __DIR__ . "/../core/auth_check.php"; // Remember-Me, Session-Freshn
 require_once __DIR__ . '/../core/db.php';
 require_once __DIR__ . '/youtube_helper.php';
 require_once __DIR__ . '/../core/spot_types.php';
+require_once __DIR__ . '/../core/spot_visibility.php';
+require_once __DIR__ . '/../core/discord.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Location: /dashboard.php');
@@ -32,6 +34,8 @@ $description = trim(post_str('description'));
 $spotType    = trim(post_str('spot_type'));
 $difficulty   = trim(post_str('difficulty'));
 $parkingInfo  = trim(post_str('parking_info'));
+// Sichtbarkeit: fehlt sie (z. B. altes Formular aus dem Cache), bleibt der bisherige Wert
+$visibility   = post_str('visibility');
 
 // Parkinfo: leer oder nicht gesendet => "Unbekannt"
 if ($parkingInfo === '') {
@@ -80,6 +84,10 @@ if (strlen($parkingInfo) > 500) {
     exit;
 }
 if (!in_array($spotType, $allowedTypes, true) || !in_array($difficulty, $allowedDiff, true)) {
+    header("Location: /edit_spot.php?id=$spotId");
+    exit;
+}
+if ($visibility !== '' && !spot_visibility_valid($visibility)) {
     header("Location: /edit_spot.php?id=$spotId");
     exit;
 }
@@ -137,9 +145,12 @@ try {
     $pdo->beginTransaction();
 
     $stmt = $pdo->prepare(
-        "UPDATE spots SET name = ?, description = ?, spot_type = ?, difficulty = ?, parking_info = ?, copter_size = ?, features = ? WHERE id = ?"
+        "UPDATE spots SET name = ?, description = ?, spot_type = ?, difficulty = ?, parking_info = ?, copter_size = ?, features = ?,
+                          visibility = COALESCE(?, visibility)
+          WHERE id = ?"
     );
-    $stmt->execute([$name, $description, $spotType, $difficulty, $parkingInfo, $copterSize, $features, $spotId]);
+    $stmt->execute([$name, $description, $spotType, $difficulty, $parkingInfo, $copterSize, $features,
+                    $visibility === '' ? null : $visibility, $spotId]);
 
     // Videos des Erstellers: alte löschen, neue komplett einfügen
     // (Edit-Form überträgt dessen vollständige Liste; fremde Videos bleiben)
@@ -161,6 +172,9 @@ try {
     }
     error_log('edit_spot_submit.php error: ' . $e->getMessage());
 }
+
+// Jetzt oeffentlich und noch nie angekuendigt -> im Discord nachholen
+discord_announce_if_due($pdo, $spotId);
 
 header("Location: /edit_spot.php?id=$spotId&success=1");
 exit;

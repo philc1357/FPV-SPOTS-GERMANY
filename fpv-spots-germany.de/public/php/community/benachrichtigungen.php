@@ -7,6 +7,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../../private/php/core/session_init.php';
 require_once __DIR__ . '/../../../private/php/core/auth_check.php';
 require_once __DIR__ . '/../../../private/php/core/db.php';
+require_once __DIR__ . '/../../../private/php/core/spot_visibility.php';
 
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
@@ -65,6 +66,9 @@ $events = [];
 
 try {
     // Globale Aktivitäten (analog neuigkeiten.php) + Website-Updates + Forum-Posts
+    // Sichtbarkeit der Spots: zentrale Regel (spot_visibility.php)
+    [$visS,  $visSParams]  = spot_visibility_where('s',  $userId, $isAdmin);
+    [$visSp, $visSpParams] = spot_visibility_where('sp', $userId, $isAdmin);
     $sql = "
         (SELECT 'spot_created' AS event_type,
                 s.id           AS ref_id,
@@ -77,7 +81,7 @@ try {
                 0              AS is_personal
            FROM spots s
            JOIN users u ON s.user_id = u.id
-          WHERE s.is_private = 0)
+          WHERE $visS)
         UNION ALL
         (SELECT 'comment_added',
                 sp.id,
@@ -91,7 +95,7 @@ try {
            FROM comments c
            JOIN users u  ON c.user_id = u.id
            JOIN spots sp ON c.spot_id = sp.id
-          WHERE sp.is_private = 0)
+          WHERE $visSp)
         UNION ALL
         (SELECT 'rating_added',
                 sp.id,
@@ -105,7 +109,7 @@ try {
            FROM ratings r
            JOIN users u  ON r.user_id = u.id
            JOIN spots sp ON r.spot_id = sp.id
-          WHERE sp.is_private = 0)
+          WHERE $visSp)
         UNION ALL
         (SELECT 'website_update',
                 up.id,
@@ -132,7 +136,9 @@ try {
            JOIN users u ON fp.user_id = u.id)
         ORDER BY created_at DESC
         LIMIT 50";
-    $events = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+    $evStmt = $pdo->prepare($sql);
+    $evStmt->execute(array_merge($visSParams, $visSpParams, $visSpParams));
+    $events = $evStmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $e) {
     error_log('benachrichtigungen.php query error: ' . $e->getMessage());
 }

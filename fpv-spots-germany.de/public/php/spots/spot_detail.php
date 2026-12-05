@@ -9,6 +9,7 @@ require_once __DIR__ . '/../../../private/php/core/auth_check.php';
 require_once __DIR__ . '/../../../private/php/core/db.php';
 require_once __DIR__ . '/../../../private/php/core/geozones.php';
 require_once __DIR__ . '/../../../private/php/core/spot_types.php';
+require_once __DIR__ . '/../../../private/php/core/spot_visibility.php';
 require_once __DIR__ . '/../../../private/php/core/image_utils.php';
 require_once __DIR__ . '/../../../private/php/core/avatar.php';
 require_once __DIR__ . '/../../../private/php/core/affiliate.php';
@@ -37,7 +38,7 @@ $stmt = $pdo->prepare(
             s.latitude, s.longitude, s.spot_type, s.difficulty,
             s.copter_size, s.features,
             s.parking_info, s.parking_updated_by, s.parking_updated_at,
-            s.created_at, s.zones_checked_at, u.username,
+            s.visibility, s.created_at, s.zones_checked_at, u.username,
             pu.username AS parking_editor
      FROM spots s
      JOIN users u ON s.user_id = u.id
@@ -51,6 +52,24 @@ if (!$spot) {
     header('Location: /');
     exit;
 }
+
+// -------------------------------------------------------------
+// Sichtbarkeit pruefen (spot_visibility.php)
+//   Gast auf "Nur Mitglieder" -> Login-Hinweis ohne Spot-Daten (403)
+//   sonst nicht sichtbar      -> wie ein unbekannter Spot
+// -------------------------------------------------------------
+$isAdmin = !empty($_SESSION['is_admin']);
+if (!spot_can_view($spot, $userId, $isAdmin)) {
+    if (!$isLoggedIn && $spot['visibility'] === 'members') {
+        unset($spot, $stmt);
+        include __DIR__ . '/../../includes/spot_members_only.php';
+        exit;
+    }
+    header('Location: /');
+    exit;
+}
+// Nicht-oeffentliche Spots: nicht indexieren, keine Vorschau-Texte
+$spotIsPublic = $spot['visibility'] === 'public';
 
 // Null-Normalisierung für String-Felder
 $spot['name']        = (string)($spot['name']        ?? '');
@@ -288,10 +307,16 @@ if ($a3Hint !== null && ($a3Hint['paragraf'] ?? '') !== '') {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= $e($spot['name']) ?> – FPV Spots Germany</title>
+<?php if ($spotIsPublic): ?>
     <meta name="description" content="<?= $e(mb_substr($spot['description'] ?: $spot['name'] . ' – FPV Spot in Deutschland', 0, 155)) ?>">
     <meta name="robots" content="index, follow">
     <meta property="og:title" content="<?= $e($spot['name']) ?> – FPV Spots Germany">
     <meta property="og:description" content="<?= $e(mb_substr($spot['description'] ?: 'FPV Spot in Deutschland', 0, 155)) ?>">
+<?php else: ?>
+    <meta name="description" content="Nicht öffentlicher FPV Spot.">
+    <meta name="robots" content="noindex, nofollow">
+    <meta property="og:title" content="FPV Spots Germany">
+<?php endif; ?>
     <meta property="og:type" content="article">
     <meta property="og:locale" content="de_DE">
     <link rel="canonical" href="https://fpv-spots-germany.de/spot_detail.php?id=<?= $spotId ?>">
@@ -344,6 +369,7 @@ if ($a3Hint !== null && ($a3Hint['paragraf'] ?? '') !== '') {
                 </p>
                 <h1 id="spotTitel" class="sd-title"><?= $e($spot['name']) ?></h1>
                 <div class="fsg-tags">
+                    <?= spot_visibility_badge($spot['visibility']) ?>
                     <span class="fsg-tag fsg-tag--diff-<?= $e($diffColor) ?>">
                         <i class="bi bi-speedometer2" aria-hidden="true"></i><?= $e($spot['difficulty'] ?: 'Schwierigkeit unbekannt') ?>
                     </span>

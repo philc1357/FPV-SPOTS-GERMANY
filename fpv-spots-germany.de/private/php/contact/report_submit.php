@@ -21,6 +21,7 @@ if (!csrf_valid(post_str('csrf_token'))) {
 }
 
 require_once __DIR__ . '/../core/db.php';
+require_once __DIR__ . '/../core/spot_visibility.php';
 
 $spotId     = (int)($_POST['spot_id'] ?? 0);
 $userId     = (int)$_SESSION['user_id'];
@@ -38,10 +39,8 @@ if ($spotId <= 0
     exit;
 }
 
-// Spot-Existenz prüfen
-$stmt = $pdo->prepare("SELECT id FROM spots WHERE id = ?");
-$stmt->execute([$spotId]);
-if (!$stmt->fetch()) {
+// Existenz + Sichtbarkeit: nicht sichtbar = wie unbekannter Spot (spot_visibility.php)
+if (!spot_check_access($pdo, $spotId, (int)$_SESSION['user_id'], !empty($_SESSION['is_admin']))) {
     header('Location: /');
     exit;
 }

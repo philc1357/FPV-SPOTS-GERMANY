@@ -25,12 +25,18 @@
         'Profi':           '#242430',
     };
 
-    function buildIcon(spotType, difficulty) {
+    // Sichtbarkeit: Eck-Badge wie auf der Hauptkarte (spot_style.js)
+    const VIS_ICONS = { members: 'bi-people-fill', private: 'bi-lock-fill' };
+
+    function buildIcon(spotType, difficulty, visibility) {
         const color       = TYPE_COLORS[spotType]    || '#fd7e14';
         const borderColor = DIFF_COLORS[difficulty]  || '#fff';
+        const visBadge    = VIS_ICONS[visibility]
+            ? `<span class="spot-marker-vis spot-marker-vis--${visibility}"><i class="bi ${VIS_ICONS[visibility]}"></i></span>`
+            : '';
         return L.divIcon({
             className: '',
-            html: `<div style="background:${color};width:20px;height:20px;border-radius:50%;border:3px solid ${borderColor};box-shadow:0 2px 6px rgba(0,0,0,.45);"></div>`,
+            html: `<div class="spot-marker" style="background:${color};width:20px;height:20px;border-radius:50%;border:3px solid ${borderColor};box-shadow:0 2px 6px rgba(0,0,0,.45);">${visBadge}</div>`,
             iconSize:   [26, 26],
             iconAnchor: [13, 13],
             popupAnchor:[0, -14],
@@ -139,7 +145,7 @@
             const bounds = L.latLngBounds();
             spots.forEach(spot => {
                 const marker = L.marker([spot.latitude, spot.longitude], {
-                    icon: buildIcon(spot.spot_type, spot.difficulty),
+                    icon: buildIcon(spot.spot_type, spot.difficulty, spot.visibility),
                     title: spot.name,
                 }).addTo(map);
                 marker.on('click', () => openSpotDetail(spot));

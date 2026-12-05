@@ -14,6 +14,7 @@ require_once __DIR__ . "/../core/session_init.php";
 require_once __DIR__ . "/../core/auth_check.php"; // Remember-Me, Session-Freshness, Admin-Status, ToS-Wall
 
 require_once __DIR__ . '/../core/db.php';
+require_once __DIR__ . '/../core/spot_visibility.php';
 require_once __DIR__ . '/upload_helper.php'; // Prüfung/Speicherung, UPLOAD_MAX_PER_HOUR, UPLOAD_MAX_SIZE
 
 const UPLOAD_MAX_FILES_PER_REQUEST = 10;
@@ -73,9 +74,8 @@ if ($spotId <= 0) {
     upload_fail($isAjax, 0, 'Ungültiger Spot.', 400);
 }
 
-$stmt = $pdo->prepare("SELECT id FROM spots WHERE id = ?");
-$stmt->execute([$spotId]);
-if (!$stmt->fetch()) {
+// Existenz + Sichtbarkeit: nicht sichtbar = wie unbekannter Spot (spot_visibility.php)
+if (!spot_check_access($pdo, $spotId, $userId, $isAdmin)) {
     upload_fail($isAjax, 0, 'Spot nicht gefunden.', 404);
 }
 

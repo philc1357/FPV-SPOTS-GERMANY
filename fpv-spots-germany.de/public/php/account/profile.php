@@ -22,6 +22,7 @@ $csrfToken = $_SESSION['csrf_token'];
 
 require_once __DIR__ . '/../../../private/php/core/db.php';
 require_once __DIR__ . '/../../../private/php/core/avatar.php';
+require_once __DIR__ . '/../../../private/php/core/spot_visibility.php';
 
 // Profil-ID aus URL validieren
 $profileId = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT, [
@@ -52,14 +53,17 @@ if (!$profile) {
     exit;
 }
 
-// Spots des Profilbenutzers laden
+// Spots des Profilbenutzers laden – nur die, die der Betrachter sehen darf
+// (fremde "Nur ich"-Spots fehlen, ausser fuer Admins)
+[$visSql, $visParams] = spot_visibility_where('s', (int)$_SESSION['user_id'], !empty($_SESSION['is_admin']));
 $stmt = $pdo->prepare(
-    "SELECT id, name, spot_type, difficulty, latitude, longitude, created_at
-     FROM spots
-     WHERE user_id = ?
-     ORDER BY created_at DESC"
+    "SELECT s.id, s.name, s.spot_type, s.difficulty, s.visibility, s.latitude, s.longitude, s.created_at
+     FROM spots s
+     WHERE s.user_id = ?
+       AND $visSql
+     ORDER BY s.created_at DESC"
 );
-$stmt->execute([$profileId]);
+$stmt->execute(array_merge([$profileId], $visParams));
 $userSpots = $stmt->fetchAll();
 
 $profileUsername = htmlspecialchars($profile['username'], ENT_QUOTES, 'UTF-8');
@@ -187,6 +191,7 @@ $memberSince     = date('m.Y', strtotime($profile['created_at']));
                                 <div class="flex-grow-1 me-3">
                                     <p class="mb-1 fw-semibold text-light">
                                         <?= htmlspecialchars($spot['name'], ENT_QUOTES, 'UTF-8') ?>
+                                        <?= spot_visibility_badge($spot['visibility']) ?>
                                     </p>
                                     <small class="text-secondary">
                                         <?= htmlspecialchars($spot['spot_type'], ENT_QUOTES, 'UTF-8') ?>

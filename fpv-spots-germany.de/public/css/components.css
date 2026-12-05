@@ -949,6 +949,64 @@ a.text-info:hover  { color: var(--fsg-accent-hover) !important; }
 
 
 /* ============================================================
+   Spot-Sichtbarkeit (Buttongruppe im Formular + Badge)
+   ============================================================ */
+.spot-vis-group .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+    font-size: .8rem;
+}
+.spot-vis-group .btn-check:checked + .btn { font-weight: 600; }
+@media (max-width: 400px) {
+    /* sehr schmal: Icons ueber dem Text, damit alle drei passen */
+    .spot-vis-group .btn { flex-direction: column; gap: 2px; font-size: .72rem; }
+}
+.spot-vis-badge { font-weight: 500; }
+.spot-vis-badge .bi { margin-right: 2px; }
+
+/* Hinweisseite "Nur fuer Mitglieder" (public/includes/spot_members_only.php) */
+.spot-members-only { max-width: 520px; }
+.spot-members-only-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 64px;
+    height: 64px;
+    margin-bottom: 16px;
+    border-radius: 50%;
+    background: var(--fsg-surface);
+    border: 1px solid var(--fsg-line-2);
+    font-size: 1.75rem;
+    color: var(--fsg-accent);
+}
+
+/* Marker (Hauptkarte + Profilkarte): Eck-Badge fuer "Nur Mitglieder" / "Nur ich" */
+.spot-marker { position: relative; }
+.spot-marker-vis {
+    position: absolute;
+    top: -9px;
+    right: -11px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    border: 1px solid #fff;
+    background: #1b1e24;
+    color: #fff;
+    font-size: 8px;
+    line-height: 1;
+    box-shadow: 0 1px 3px rgba(0,0,0,.5);
+    pointer-events: none;
+}
+.spot-marker-vis--private { background: #6f42c1; }
+
+
+/* ============================================================
    Responsiv + reduzierte Bewegung
    ============================================================ */
 @media (max-width: 760px) {

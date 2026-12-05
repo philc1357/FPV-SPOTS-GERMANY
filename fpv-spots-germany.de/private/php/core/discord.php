@@ -16,6 +16,11 @@ declare(strict_types=1);
 // Die Admin-Wartungsseite (/wartung.php) nutzt discord_notify_new_spot()
 // außerdem zum Nachmelden einzelner Spots.
 //
+// Sichtbarkeit: Angekündigt werden nur öffentliche Spots. Nach einem
+// erfolgreichen Post steht spots.discord_announced_at. Anlegen und
+// Bearbeiten rufen discord_announce_if_due() auf – ein Spot, der erst
+// später auf "öffentlich" gestellt wird, wird so einmalig nachgemeldet.
+//
 // "Best effort" wie push.php: fehlt die Konfiguration oder ist
 // Discord nicht erreichbar, wird nur geloggt – die Spot-Anlage
 // selbst schlägt dadurch nie fehl.
@@ -215,12 +220,13 @@ function discord_notify_new_spot(PDO $pdo, int $spotId): bool
     }
 
     try {
+        // Nur öffentliche Spots – Mitglieder-/private Spots nie in Discord
         $stmt = $pdo->prepare(
-            'SELECT s.name, s.description, s.spot_type, s.difficulty,
+            "SELECT s.name, s.description, s.spot_type, s.difficulty,
                     s.bundesland, u.username
                FROM spots s
                JOIN users u ON u.id = s.user_id
-              WHERE s.id = ?'
+              WHERE s.id = ? AND s.visibility = 'public'"
         );
         $stmt->execute([$spotId]);
         $spot = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -240,9 +246,35 @@ function discord_notify_new_spot(PDO $pdo, int $spotId): bool
         $imageFile = is_string($imageFile) ? $imageFile : null;
 
         $payload = discord_build_spot_payload($spotId, $spot, $imageFile, discord_base_url());
-        return discord_send($webhookUrl, $payload);
+        if (!discord_send($webhookUrl, $payload)) {
+            return false;
+        }
+        $pdo->prepare('UPDATE spots SET discord_announced_at = NOW() WHERE id = ?')->execute([$spotId]);
+        return true;
     } catch (Throwable $e) {
         error_log('discord.php: ' . $e->getMessage());
         return false;
     }
+}
+
+/**
+ * Kündigt einen Spot nur an, wenn er öffentlich ist und noch nie
+ * angekündigt wurde (Anlegen + Umstellen auf öffentlich). Wirft nie.
+ */
+function discord_announce_if_due(PDO $pdo, int $spotId): bool
+{
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT 1 FROM spots
+              WHERE id = ? AND visibility = 'public' AND discord_announced_at IS NULL"
+        );
+        $stmt->execute([$spotId]);
+        if (!$stmt->fetchColumn()) {
+            return false;
+        }
+    } catch (Throwable $e) {
+        error_log('discord.php: ' . $e->getMessage());
+        return false;
+    }
+    return discord_notify_new_spot($pdo, $spotId);
 }

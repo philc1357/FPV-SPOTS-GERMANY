@@ -21,6 +21,7 @@ if (empty($_SESSION['csrf_token'])) {
 require_once __DIR__ . '/../../../private/php/core/db.php';
 require_once __DIR__ . '/../../../private/php/core/image_utils.php';
 require_once __DIR__ . '/../../../private/php/core/avatar.php';
+require_once __DIR__ . '/../../../private/php/core/spot_visibility.php';
 
 $isLoggedIn = true;
 $userId     = (int)$_SESSION['user_id'];
@@ -46,7 +47,7 @@ if (!$userData) {
 
 // Eigene Spots laden (neueste zuerst; Cover = Titelbild-Highlight, sonst neuestes Foto)
 $stmt = $pdo->prepare(
-    "SELECT s.id, s.name, s.spot_type, s.difficulty, s.created_at,
+    "SELECT s.id, s.name, s.spot_type, s.difficulty, s.visibility, s.created_at,
             (SELECT si.filename FROM spot_images si WHERE si.spot_id = s.id
              ORDER BY si.highlight_pos IS NULL, si.highlight_pos, si.created_at DESC, si.id DESC LIMIT 1) AS cover
      FROM spots s
@@ -56,17 +57,20 @@ $stmt = $pdo->prepare(
 $stmt->execute([$userId]);
 $mySpots = $stmt->fetchAll();
 
-// Favorisierte Spots laden (neueste Favorisierung zuerst)
+// Favorisierte Spots laden (neueste Favorisierung zuerst). Nur sichtbare:
+// stellt der Ersteller spaeter auf "Nur ich", verschwindet der Favorit.
+[$visSql, $visParams] = spot_visibility_where('s', $userId, !empty($_SESSION['is_admin']));
 $stmt = $pdo->prepare(
-    "SELECT s.id, s.name, s.spot_type, s.difficulty, sf.created_at AS favorited_at,
+    "SELECT s.id, s.name, s.spot_type, s.difficulty, s.visibility, sf.created_at AS favorited_at,
             (SELECT si.filename FROM spot_images si WHERE si.spot_id = s.id
              ORDER BY si.highlight_pos IS NULL, si.highlight_pos, si.created_at DESC, si.id DESC LIMIT 1) AS cover
      FROM spot_favorites sf
      JOIN spots s ON sf.spot_id = s.id
      WHERE sf.user_id = ?
+       AND $visSql
      ORDER BY sf.created_at DESC"
 );
-$stmt->execute([$userId]);
+$stmt->execute(array_merge([$userId], $visParams));
 $favoriteSpots = $stmt->fetchAll();
 
 // Anzahl eigener Kommentare (Kennzahl im Hero)
@@ -122,6 +126,7 @@ $renderSpotCard = static function (array $s, string $mode) use ($e, $diffColors,
                 <a href="/spot_detail.php?id=<?= $id ?>"><?= $e($s['name']) ?></a>
             </h3>
             <div class="fsg-tags">
+                <?= spot_visibility_badge($s['visibility'] ?? null) ?>
                 <span class="fsg-tag fsg-tag--diff-<?= $e($diffColor) ?>">
                     <i class="bi bi-speedometer2" aria-hidden="true"></i><?= $e($s['difficulty'] ?: 'Unbekannt') ?>
                 </span>

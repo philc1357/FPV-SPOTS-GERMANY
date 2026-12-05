@@ -189,6 +189,21 @@ body.spot-placing #mapLegend { display: none; }
     cursor: pointer;
 }
 
+/* Sichtbarkeits-Abschnitt der Legende (nur eingeloggt) */
+#mapLegend .legend-section-title {
+    font-size: .8rem;
+    font-weight: 600;
+    margin-bottom: 8px;
+}
+#mapLegend .legend-vis-icon {
+    display: inline-flex;
+    justify-content: center;
+    width: 14px;
+    margin-right: 6px;
+    font-size: .75rem;
+    flex-shrink: 0;
+}
+
 /* Merkmal-Abschnitte der Legende (Bootstrap-Collapse) */
 #mapLegend .legend-collapse-btn {
     display: flex;

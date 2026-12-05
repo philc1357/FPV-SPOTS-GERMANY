@@ -14,6 +14,7 @@ require_once __DIR__ . '/upload_helper.php';
 require_once __DIR__ . '/highlight_helper.php';
 require_once __DIR__ . '/../core/discord.php';
 require_once __DIR__ . '/../core/spot_types.php';
+require_once __DIR__ . '/../core/spot_visibility.php';
 
 // Nur POST akzeptieren
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -48,6 +49,8 @@ $difficulty   = trim(post_str('difficulty'));
 $parkingInfo  = trim(post_str('parking_info'));
 $latitude     = post_str('latitude');
 $longitude    = post_str('longitude');
+// Sichtbarkeit (public / members / private), Standard oeffentlich
+$visibility   = post_str('visibility', SPOT_VISIBILITY_DEFAULT);
 
 // Parkinfo: leer oder nicht gesendet => "Unbekannt"
 if ($parkingInfo === '') {
@@ -147,6 +150,9 @@ elseif (!in_array($spotType, $allowedTypes, true)) {
 elseif (!in_array($difficulty, $allowedDiff, true)) {
     $error = 'Ungültige Schwierigkeit.';
 }
+elseif (!spot_visibility_valid($visibility)) {
+    $error = 'Ungültige Sichtbarkeit.';
+}
 elseif (strlen($parkingInfo) > 500) {
     $error = 'Parkinfo darf maximal 500 Zeichen lang sein.';
 }
@@ -180,10 +186,10 @@ $userId = (int)$_SESSION['user_id'];
 
 try {
     $stmt = $pdo->prepare(
-        "INSERT INTO spots (user_id, name, description, latitude, longitude, spot_type, difficulty, parking_info, copter_size, features)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO spots (user_id, name, description, latitude, longitude, spot_type, difficulty, parking_info, copter_size, features, visibility)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     );
-    $stmt->execute([$userId, $name, $description, $lat, $lng, $spotType, $difficulty, $parkingInfo, $copterSize, $features]);
+    $stmt->execute([$userId, $name, $description, $lat, $lng, $spotType, $difficulty, $parkingInfo, $copterSize, $features, $visibility]);
     $newSpotId = (int)$pdo->lastInsertId();
 
     // YouTube-Videos einfügen (Reihenfolge per position)
@@ -231,6 +237,13 @@ try {
     setcookie('legend_feat_req', implode(',', $featReq), $legendCookieOpts);
     setcookie('legend_feat_hide', implode(',', $featHide), $legendCookieOpts);
     setcookie('legend_diffs', implode(',', $legendDiffs), $legendCookieOpts);
+    // Sichtbarkeit: eigener privater Spot laeuft in der Legende unter "own"
+    $visKey     = $visibility === 'private' ? 'own' : $visibility;
+    $legendVis  = legend_vis_selected();
+    if (!in_array($visKey, $legendVis, true)) {
+        $legendVis[] = $visKey;
+        setcookie('legend_vis', implode(',', $legendVis), $legendCookieOpts);
+    }
 
     // -------------------------------------------------------------
     // DIPUL-Zonencheck und Bundesland fuer den neuen Spot
@@ -294,9 +307,9 @@ if ($photoCount > 0) {
     }
 }
 
-// Neuen Spot im Discord ankündigen (synchron, best effort – nach dem
-// Foto-Upload, damit das Titelbild im Embed landet)
-discord_notify_new_spot($pdo, $newSpotId);
+// Neuen Spot im Discord ankündigen – nur wenn öffentlich (synchron,
+// best effort – nach dem Foto-Upload, damit das Titelbild im Embed landet)
+discord_announce_if_due($pdo, $newSpotId);
 
 // Immer zur neuen Spot-Seite
 header('Location: /spot_detail.php?id=' . $newSpotId);

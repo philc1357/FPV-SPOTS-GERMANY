@@ -7,6 +7,7 @@ require_once __DIR__ . "/private/php/core/session_init.php";
 require_once __DIR__ . '/private/php/core/auth_check.php';
 require_once __DIR__ . '/private/php/core/geozones.php';
 require_once __DIR__ . '/private/php/core/spot_types.php';
+require_once __DIR__ . '/private/php/core/spot_visibility.php';
 
 // CSRF-Token einmalig pro Session generieren
 if (empty($_SESSION['csrf_token'])) {
@@ -34,6 +35,9 @@ $legendDiffs = isset($_COOKIE['legend_diffs'])
 $legendSizes = isset($_COOKIE['legend_sizes'])
     ? array_intersect(explode(',', $_COOKIE['legend_sizes']), $allSizes)
     : $allSizes;
+// Sichtbarkeit (nur Eingeloggte): Positivliste, Default ohne fremde private
+$isAdmin   = !empty($_SESSION['is_admin']);
+$legendVis = legend_vis_selected();
 
 // Betriebsklasse des Piloten (Cookie pilot_class, Default 'a3')
 $pilotClass = pilot_class_from_cookie();
@@ -138,6 +142,32 @@ if (!empty($_SESSION['spot_error'])) {
         ?>
         <label><?= htmlspecialchars($size, ENT_QUOTES, 'UTF-8') ?><input type="checkbox" class="legend-cb" data-filter="size" value="<?= htmlspecialchars($size, ENT_QUOTES, 'UTF-8') ?>"<?= $chk ?>></label><br>
         <?php endforeach; ?>
+
+        <?php if ($isLoggedIn): ?>
+        <!-- ----------------------------------------------------------
+             Sichtbarkeits-Filter (nur Eingeloggte, Mehrfachauswahl)
+
+             own = eigene private Spots, others = fremde private Spots
+             (nur Admins, standardmaessig aus). Gefiltert wird im
+             Client (spots.js), die API liefert schon nur Erlaubtes.
+             ---------------------------------------------------------- -->
+        <hr class="border-secondary my-3">
+        <div class="legend-section-title"><i class="bi bi-eye" aria-hidden="true"></i> Sichtbarkeit</div>
+        <?php
+        $visFilters = [
+            'public'  => ['label' => 'Öffentlich',      'icon' => 'bi-globe2'],
+            'members' => ['label' => 'Nur Mitglieder',  'icon' => 'bi-people-fill'],
+            'own'     => ['label' => 'Meine privaten',  'icon' => 'bi-lock-fill'],
+        ];
+        if ($isAdmin) {
+            $visFilters['others'] = ['label' => 'Privat (andere)', 'icon' => 'bi-shield-lock'];
+        }
+        foreach ($visFilters as $visKey => $visDef):
+            $chk = in_array($visKey, $legendVis, true) ? ' checked' : '';
+        ?>
+        <label><span class="legend-vis-icon"><i class="bi <?= $visDef['icon'] ?>" aria-hidden="true"></i></span><?= $visDef['label'] ?><input type="checkbox" class="legend-cb" data-filter="vis" value="<?= $visKey ?>"<?= $chk ?>></label><br>
+        <?php endforeach; ?>
+        <?php endif; ?>
 
         <!-- ----------------------------------------------------------
              Merkmal-Filter (eingeklappt)
@@ -377,6 +407,10 @@ if (!empty($_SESSION['spot_error'])) {
 
                 <div class="col-12">
                     <?php $featIdPrefix = 'create'; $featSelected = []; include __DIR__ . '/public/includes/spot_features_select.php'; ?>
+                </div>
+
+                <div class="col-12">
+                    <?php $visIdPrefix = 'create'; $visSelected = SPOT_VISIBILITY_DEFAULT; include __DIR__ . '/public/includes/spot_visibility_select.php'; ?>
                 </div>
 
                 <div class="col-12">

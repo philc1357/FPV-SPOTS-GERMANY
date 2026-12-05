@@ -17,6 +17,7 @@ require_once __DIR__ . '/../../../private/php/core/db.php';
 require_once __DIR__ . '/../../../private/php/core/bundesland.php';
 require_once __DIR__ . '/../../../private/php/core/discord.php';
 require_once __DIR__ . '/../../../private/php/core/spot_types.php';
+require_once __DIR__ . '/../../../private/php/core/spot_visibility.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -31,10 +32,11 @@ if ($method === 'GET') {
         'options' => ['min_range' => 1],
     ]);
 
-    // Private Spots gehoeren nicht ins oeffentliche Karten-JSON – nur
-    // der Eigentuemer bekommt sie zu sehen. Dieselbe Regel wie in
-    // header.php, neuigkeiten.php und benachrichtigungen.php.
+    // Sichtbarkeit: zentrale Regel aus spot_visibility.php (Gast nur
+    // oeffentliche, Mitglieder zusaetzlich members + eigene private,
+    // Admin alles). Der Client filtert danach per Legende weiter.
     $viewerId = (int)($_SESSION['user_id'] ?? 0);
+    [$visSql, $visParams] = spot_visibility_where('s', $viewerId, !empty($_SESSION['is_admin']));
 
     // ── Bounding-Box validieren (nie dem Client vertrauen) ──────
     $bboxSql    = '';
@@ -69,25 +71,25 @@ if ($method === 'GET') {
         $stmt = $pdo->prepare(
             "SELECT s.id, s.user_id, s.name, s.description,
                     s.latitude, s.longitude, s.spot_type, s.difficulty,
-                    s.copter_size, s.features, s.parking_info, s.created_at, u.username
+                    s.copter_size, s.features, s.parking_info, s.visibility, s.created_at, u.username
              FROM spots s
              JOIN users u ON s.user_id = u.id
              WHERE s.user_id = ?
-               AND (s.is_private = 0 OR s.user_id = ?)" . $bboxSql . "
+               AND " . $visSql . $bboxSql . "
              ORDER BY s.created_at DESC" . $limitSql
         );
-        $stmt->execute(array_merge([$filterUserId, $viewerId], $bboxParams));
+        $stmt->execute(array_merge([$filterUserId], $visParams, $bboxParams));
     } else {
         $stmt = $pdo->prepare(
             "SELECT s.id, s.user_id, s.name, s.description,
                     s.latitude, s.longitude, s.spot_type, s.difficulty,
-                    s.copter_size, s.features, s.parking_info, s.created_at, u.username
+                    s.copter_size, s.features, s.parking_info, s.visibility, s.created_at, u.username
              FROM spots s
              JOIN users u ON s.user_id = u.id
-             WHERE (s.is_private = 0 OR s.user_id = ?)" . $bboxSql . "
+             WHERE " . $visSql . $bboxSql . "
              ORDER BY s.created_at DESC" . $limitSql
         );
-        $stmt->execute(array_merge([$viewerId], $bboxParams));
+        $stmt->execute(array_merge($visParams, $bboxParams));
     }
 
     echo json_encode($stmt->fetchAll(), JSON_UNESCAPED_UNICODE);
@@ -121,6 +123,9 @@ if ($method === 'POST') {
     $difficulty  = trim(post_str('difficulty'));
     $latitude    = post_str('latitude');
     $longitude   = post_str('longitude');
+    // Sichtbarkeit optional, fehlt sie -> oeffentlich
+    $visibilityIn = post_str('visibility');
+    $visibility   = $visibilityIn === '' ? SPOT_VISIBILITY_DEFAULT : $visibilityIn;
 
     // Erlaubte Enum-Werte (serverseitige Validierung – nie nur Client vertrauen!)
     $allowedTypes = spot_type_names();
@@ -142,6 +147,11 @@ if ($method === 'POST') {
         echo json_encode(['error' => 'Ungültige Schwierigkeit.']);
         exit;
     }
+    if (!spot_visibility_valid($visibility)) {
+        http_response_code(400);
+        echo json_encode(['error' => 'Ungültige Sichtbarkeit.']);
+        exit;
+    }
     if (!is_numeric($latitude) || !is_numeric($longitude)) {
         http_response_code(400);
         echo json_encode(['error' => 'Ungültige Koordinaten.']);
@@ -160,10 +170,10 @@ if ($method === 'POST') {
     try {
         // Spot einfügen
         $stmt = $pdo->prepare(
-            "INSERT INTO spots (user_id, name, description, latitude, longitude, spot_type, difficulty)
-             VALUES (?, ?, ?, ?, ?, ?, ?)"
+            "INSERT INTO spots (user_id, name, description, latitude, longitude, spot_type, difficulty, visibility)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
         );
-        $stmt->execute([$userId, $name, $description, $lat, $lng, $spotType, $difficulty]);
+        $stmt->execute([$userId, $name, $description, $lat, $lng, $spotType, $difficulty, $visibility]);
 
         $spotId = (int)$pdo->lastInsertId();
 
@@ -175,7 +185,7 @@ if ($method === 'POST') {
         $stmt = $pdo->prepare(
             "SELECT s.id, s.user_id, s.name, s.description,
                     s.latitude, s.longitude, s.spot_type, s.difficulty,
-                    s.copter_size, s.features, s.parking_info, s.created_at, u.username
+                    s.copter_size, s.features, s.parking_info, s.visibility, s.created_at, u.username
              FROM spots s
              JOIN users u ON s.user_id = u.id
              WHERE s.id = ?"
@@ -183,8 +193,8 @@ if ($method === 'POST') {
         $stmt->execute([$spotId]);
         $spot = $stmt->fetch();
 
-        // Neuen Spot im Discord ankündigen (synchron, best effort)
-        discord_notify_new_spot($pdo, $spotId);
+        // Neuen Spot im Discord ankündigen – nur wenn öffentlich (synchron, best effort)
+        discord_announce_if_due($pdo, $spotId);
 
         http_response_code(201);
         echo json_encode($spot, JSON_UNESCAPED_UNICODE);

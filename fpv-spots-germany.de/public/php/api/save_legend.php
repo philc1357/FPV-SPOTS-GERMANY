@@ -5,6 +5,7 @@ declare(strict_types=1);
 // =============================================================
 require_once __DIR__ . "/../../../private/php/core/session_init.php";
 require_once __DIR__ . "/../../../private/php/core/spot_types.php";
+require_once __DIR__ . "/../../../private/php/core/spot_visibility.php";
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -51,5 +52,10 @@ if (isset($_COOKIE['legend_types'])) {
 }
 setcookie('legend_diffs', implode(',', $diffs), $cookieOpts);
 setcookie('legend_sizes', implode(',', $sizes), $cookieOpts);
+// Sichtbarkeit (Positivliste) – nur wenn mitgeschickt (Abschnitt gibt es nur eingeloggt)
+if (isset($input['vis'])) {
+    $vis = array_values(array_intersect(LEGEND_VIS_KEYS, (array)$input['vis']));
+    setcookie('legend_vis', implode(',', $vis), $cookieOpts);
+}
 
 http_response_code(204);
