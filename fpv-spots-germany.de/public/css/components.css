@@ -959,7 +959,16 @@ a.text-info:hover  { color: var(--fsg-accent-hover) !important; }
     white-space: nowrap;
     font-size: .8rem;
 }
-.spot-vis-group .btn-check:checked + .btn { font-weight: 600; }
+.spot-vis-group .btn-check:checked + .btn {
+    /* gewaehlte Stufe deutlich in der Akzentfarbe */
+    font-weight: 600;
+    color: var(--fsg-accent-ink);   /* Weiss haette nur 3,6:1 */
+    background-color: var(--fsg-accent);
+    border-color: var(--fsg-accent);
+}
+.spot-vis-group .btn-check:focus-visible + .btn {
+    box-shadow: 0 0 0 .2rem rgba(var(--fsg-accent-rgb), .45);
+}
 @media (max-width: 400px) {
     /* sehr schmal: Icons ueber dem Text, damit alle drei passen */
     .spot-vis-group .btn { flex-direction: column; gap: 2px; font-size: .72rem; }

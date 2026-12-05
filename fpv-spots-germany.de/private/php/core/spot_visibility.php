@@ -17,11 +17,13 @@ declare(strict_types=1);
 // -------------------------------------------------------------
 // a) Stufen: Reihenfolge = Buttongruppe im Formular
 //    label = Anzeige, icon = Bootstrap-Icon, hint = Hilfetext
+//    label_other = Badge-Text fuer fremde Betrachter (Admin);
+//    "Nur ich" waere aus deren Sicht falsch
 // -------------------------------------------------------------
 const SPOT_VISIBILITY = [
     'public'  => ['label' => 'Öffentlich',     'icon' => 'bi-globe2',      'hint' => 'Jeder Besucher sieht den Spot.'],
     'members' => ['label' => 'Nur Mitglieder', 'icon' => 'bi-people-fill', 'hint' => 'Nur eingeloggte Nutzer sehen den Spot.'],
-    'private' => ['label' => 'Nur ich',        'icon' => 'bi-lock-fill',   'hint' => 'Nur du (und die Admins) sehen den Spot.'],
+    'private' => ['label' => 'Nur ich',        'icon' => 'bi-lock-fill',   'hint' => 'Nur du (und die Admins) sehen den Spot.', 'label_other' => 'Privat'],
 ];
 
 const SPOT_VISIBILITY_DEFAULT = 'public';
@@ -114,16 +116,21 @@ function spot_check_access(PDO $pdo, int $spotId, int $viewerId, bool $isAdmin):
 // f) Anzeige
 // -------------------------------------------------------------
 
-/** Badge fuer nicht-oeffentliche Spots (bei public leerer String) */
-function spot_visibility_badge(?string $vis): string
+/**
+ * Badge fuer nicht-oeffentliche Spots (bei public leerer String).
+ * $own = false: Betrachter ist nicht der Ersteller (Admin) – dann
+ * "Privat" statt "Nur ich".
+ */
+function spot_visibility_badge(?string $vis, bool $own = true): string
 {
     if ($vis === null || $vis === 'public' || !isset(SPOT_VISIBILITY[$vis])) {
         return '';
     }
     $v = SPOT_VISIBILITY[$vis];
+    $label = (!$own && isset($v['label_other'])) ? $v['label_other'] : $v['label'];
     return '<span class="badge text-bg-dark border border-secondary spot-vis-badge">'
          . '<i class="bi ' . htmlspecialchars($v['icon'], ENT_QUOTES, 'UTF-8') . '" aria-hidden="true"></i> '
-         . htmlspecialchars($v['label'], ENT_QUOTES, 'UTF-8') . '</span>';
+         . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '</span>';
 }
 
 /**

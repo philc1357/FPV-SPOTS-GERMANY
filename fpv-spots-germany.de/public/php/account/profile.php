@@ -191,7 +191,7 @@ $memberSince     = date('m.Y', strtotime($profile['created_at']));
                                 <div class="flex-grow-1 me-3">
                                     <p class="mb-1 fw-semibold text-light">
                                         <?= htmlspecialchars($spot['name'], ENT_QUOTES, 'UTF-8') ?>
-                                        <?= spot_visibility_badge($spot['visibility']) ?>
+                                        <?= spot_visibility_badge($spot['visibility'], false) ?>
                                     </p>
                                     <small class="text-secondary">
                                         <?= htmlspecialchars($spot['spot_type'], ENT_QUOTES, 'UTF-8') ?>

@@ -56,7 +56,7 @@ try {
     $offen = count_spots_without_bundesland($pdo);
 
     $stmt = $pdo->prepare(
-        'SELECT s.id, s.name, s.bundesland, s.visibility, s.created_at, u.username
+        'SELECT s.id, s.user_id, s.name, s.bundesland, s.visibility, s.created_at, u.username
            FROM spots s
            JOIN users u ON u.id = s.user_id
           WHERE s.created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)
@@ -192,7 +192,7 @@ $baseUrlOk = discord_base_url() !== '';
                                     <td><?= $sid ?></td>
                                     <td>
                                         <label for="spot-<?= $sid ?>" class="mb-0"><?= $e($s['name']) ?></label>
-                                        <?= spot_visibility_badge($s['visibility']) ?>
+                                        <?= spot_visibility_badge($s['visibility'], (int)$s['user_id'] === $userId) ?>
                                         <a href="/spot_detail.php?id=<?= $sid ?>" class="ms-1 small" target="_blank" rel="noopener">
                                             <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i><span class="visually-hidden">Spot öffnen</span>
                                         </a>

@@ -39,10 +39,13 @@ export function initSpotPanel() {
 // ---------------------------------------------------------------
 // Sichtbarkeit als Badge (nur bei nicht-oeffentlichen Spots).
 // Label/Icon aus der festen Liste VISIBILITY_META, nie aus der API.
-function visibilityBadge(visibility) {
+// Fremder privater Spot (nur Admin sieht ihn): "Privat" statt "Nur ich".
+function visibilityBadge(visibility, ownerId) {
     if (visibility !== 'members' && visibility !== 'private') return '';
-    const m = VISIBILITY_META[visibility];
-    return `<span class="badge text-bg-dark border border-secondary spot-vis-badge me-1"><i class="bi ${m.icon}" aria-hidden="true"></i> ${esc(m.label)}</span>`;
+    const m     = VISIBILITY_META[visibility];
+    const own   = Number(ownerId) === config.currentUser;
+    const label = (!own && m.labelOther) ? m.labelOther : m.label;
+    return `<span class="badge text-bg-dark border border-secondary spot-vis-badge me-1"><i class="bi ${m.icon}" aria-hidden="true"></i> ${esc(label)}</span>`;
 }
 
 // Merkmale als Badges: Warn-Merkmale gelb mit Warnsymbol
@@ -74,7 +77,7 @@ export async function openSpotDetail(spot) {
         `${esc(spot.name)} <a href="/spot_detail.php?id=${spot.id}" class="btn btn-outline-light btn-sm ms-2" title="Detailansicht"><i class="bi bi-info-circle"></i> Details anzeigen</a>`;
     document.getElementById('spotDetailBody').innerHTML = `
         <div class="mb-3">
-            ${visibilityBadge(spot.visibility)}
+            ${visibilityBadge(spot.visibility, spot.user_id)}
             <span class="badge me-1" style="background:${TYPE_COLORS[spot.spot_type] ?? '#fd7e14'};color:${TYPE_TEXT_COLORS[spot.spot_type] ?? '#ffffff'}">${esc(spot.spot_type)}</span>
             <span class="badge text-bg-${diffColor}">${esc(spot.difficulty)}</span>
             ${spot.copter_size ? spot.copter_size.split(',').map(s => `<span class="badge text-bg-secondary ms-1">${esc(s.trim())}</span>`).join('') : ''}

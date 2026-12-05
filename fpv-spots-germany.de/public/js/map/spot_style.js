@@ -46,7 +46,8 @@ export const DIFF_COLORS = {
 export const VISIBILITY_META = {
     public:  { label: 'Öffentlich',     icon: 'bi-globe2' },
     members: { label: 'Nur Mitglieder', icon: 'bi-people-fill' },
-    private: { label: 'Nur ich',        icon: 'bi-lock-fill' },
+    // labelOther: Badge fuer fremde Betrachter (Admin)
+    private: { label: 'Nur ich',        icon: 'bi-lock-fill', labelOther: 'Privat' },
 };
 
 /** Kleines Eck-Badge fuer nicht-oeffentliche Spots (sonst leer) */

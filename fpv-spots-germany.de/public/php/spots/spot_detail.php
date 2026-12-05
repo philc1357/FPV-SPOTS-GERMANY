@@ -369,7 +369,7 @@ if ($a3Hint !== null && ($a3Hint['paragraf'] ?? '') !== '') {
                 </p>
                 <h1 id="spotTitel" class="sd-title"><?= $e($spot['name']) ?></h1>
                 <div class="fsg-tags">
-                    <?= spot_visibility_badge($spot['visibility']) ?>
+                    <?= spot_visibility_badge($spot['visibility'], (int)$spot['user_id'] === $userId) ?>
                     <span class="fsg-tag fsg-tag--diff-<?= $e($diffColor) ?>">
                         <i class="bi bi-speedometer2" aria-hidden="true"></i><?= $e($spot['difficulty'] ?: 'Schwierigkeit unbekannt') ?>
                     </span>
