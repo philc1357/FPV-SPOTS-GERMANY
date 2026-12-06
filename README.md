@@ -64,8 +64,12 @@ DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/<id>/<token>
 
 `DISCORD_WEBHOOK_URL` kündigt neue **öffentliche** und **Mitglieder**-Spots (Formular und
 `POST /api/spots.php`) als Embed im Community-Discord an (`private/php/core/discord.php`).
-Mitglieder-Spots kommen ohne Foto (der Bild-Torwächter gibt es Discord nicht heraus),
-dafür mit dem Feld „🔒 Nur für Mitglieder“. Private Spots („Nur ich“) werden nie gepostet.
+Öffentliche Spots verlinken das Titelbild, Discord holt es über den Bild-Torwächter. Der
+gibt Discord bei Mitglieder-Spots eine 404, deshalb lädt der Server dort das Thumbnail
+(Rückfall: JPEG-Original bis 8 MB) als Anhang mit hoch (`multipart/form-data`,
+`attachment://spot.jpg`). Mitglieder-Spots erscheinen blau, mit dem Titel
+„🔒 Neuer Mitglieder-Spot“ und dem Feld „🔒 Nur für Mitglieder“ als erstem Feld.
+Private Spots („Nur ich“) werden nie gepostet.
 
 Gepostet wird mit `?wait=true`. Nach einem erfolgreichen Post stehen
 `spots.discord_announced_at` und `spots.discord_message_id`. Beim Bearbeiten (Formular und
