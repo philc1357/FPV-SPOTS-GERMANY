@@ -92,19 +92,19 @@ const SPOT_ACCESS_COOKIE = 'legend_access_hide';
 
 const SPOT_ACCESS = [
     'access_permission' => [
-        'label'  => 'Erlaubnis',
+        'label'  => 'Erlaubnis:',
         'icon'   => 'bi-key',
         'values' => ['frei', 'nötig', 'unklar'],
         'warn'   => ['nötig'],
     ],
     'access_location' => [
-        'label'  => 'Lage',
+        'label'  => 'Lage:',
         'icon'   => 'bi-signpost-split',
         'values' => ['gut erreichbar', 'abgelegen'],
         'warn'   => [],
     ],
     'best_time' => [
-        'label'  => 'Beste Zeit',
+        'label'  => 'Beste Zeit:',
         'icon'   => 'bi-clock',
         'values' => ['jederzeit', 'nur Wochenende', 'nur sonntags'],
         'warn'   => [],

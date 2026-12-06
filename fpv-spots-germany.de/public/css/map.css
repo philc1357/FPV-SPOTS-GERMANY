@@ -234,13 +234,14 @@ body.spot-placing #mapLegend { display: none; }
     margin: 6px 0 4px;
     font-size: .72rem;
     line-height: 1.3;
-    color: var(--fsg-muted, #94A3BA);
+    color: var(--bs-primary, #CA710F);
 }
 #mapLegend .legend-subtitle {
     margin-top: 6px;
-    font-size: .72rem;
+    margin-bottom: 8px;
+    font-size: .8rem;
     font-weight: 600;
-    color: var(--fsg-muted, #94A3BA);
+    color: inherit;
 }
 
 /* Layer-Wechsler: über der Attribution-Zeile.
