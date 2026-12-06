@@ -1,13 +1,13 @@
 // =============================================================
 // FPV Spots Germany – Service Worker
 // =============================================================
-const CACHE_VERSION = 'v76';
+const CACHE_VERSION = 'v77';
 
 // Muss mit ASSET_VERSION in private/php/core/assets.php uebereinstimmen:
 // die Seiten fordern CSS/JS als /pfad.css?v=N an, und caches.match()
 // vergleicht die Query mit. Ohne den Parameter liefe der Pre-Cache ins
 // Leere und offline fehlten genau diese Dateien.
-const ASSET_VERSION = '76';
+const ASSET_VERSION = '77';
 const v = (path) => path + '?v=' + ASSET_VERSION;
 const STATIC_CACHE  = 'fpv-static-' + CACHE_VERSION;
 const TILES_CACHE   = 'fpv-tiles-'  + CACHE_VERSION;
@@ -193,6 +193,16 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
+    // 4b. Hochgeladene Bilder (Spot-Fotos, Avatare, Forum): NETWORK-ONLY.
+    //     Spot-Fotos laufen ueber den Torwaechter public/php/api/spot_image.php,
+    //     der je nach Sichtbarkeit des Spots 'public, max-age' oder
+    //     'private, no-store' setzt. Ein Cache-first-Eintrag hier wuerde das
+    //     aushebeln: Fotos privater Spots blieben nach dem Logout auf dem
+    //     Geraet. Vorhalten darf nur der HTTP-Cache des Browsers.
+    if (url.pathname.startsWith('/public/uploads/')) {
+        return;
+    }
+
     // 5. Eigene App-Logik: JS/CSS aus /public/ und /private/ (Network-first)
     if (isAppCode(url.pathname)) {
         event.respondWith(networkFirst(request, STATIC_CACHE));
@@ -319,5 +329,11 @@ function isStaticAsset(pathname) {
 self.addEventListener('message', (event) => {
     if (event.data === 'SKIP_WAITING') {
         self.skipWaiting();
+    }
+    // Kontowechsel ohne Login-/Logout-Formular (z. B. abgelaufene Session):
+    // pwa.js meldet eine geaenderte app-user-id, die Kartendaten des
+    // vorherigen Kontos muessen dann aus dem Cache.
+    if (event.data && event.data.type === 'CLEAR_USER_CACHES') {
+        event.waitUntil(clearApiCaches());
     }
 });

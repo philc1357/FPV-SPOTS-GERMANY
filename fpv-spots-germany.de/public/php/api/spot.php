@@ -27,6 +27,31 @@ if ($spotId <= 0) {
     exit;
 }
 
+// ---------------------------------------------------------------
+// Besitzer-/Admin-Prüfung für PUT und DELETE
+//   unbekannt oder für den Nutzer nicht sichtbar -> 404
+//   sichtbar, aber fremd                         -> 403
+// Ein 403 für fremde private Spots würde verraten, dass es unter
+// dieser ID einen versteckten Spot gibt (Existenz-Orakel).
+// ---------------------------------------------------------------
+function spot_api_require_owner(PDO $pdo, int $spotId, int $userId, bool $isAdmin): void
+{
+    $stmt = $pdo->prepare("SELECT user_id, visibility FROM spots WHERE id = ?");
+    $stmt->execute([$spotId]);
+    $row = $stmt->fetch();
+
+    if (!$row || !spot_can_view($row, $userId, $isAdmin)) {
+        http_response_code(404);
+        echo json_encode(['error' => 'Spot nicht gefunden.']);
+        exit;
+    }
+    if ((int)$row['user_id'] !== $userId && !$isAdmin) {
+        http_response_code(403);
+        echo json_encode(['error' => 'Keine Berechtigung.']);
+        exit;
+    }
+}
+
 $method = $_SERVER['REQUEST_METHOD'];
 
 // ---------------------------------------------------------------
@@ -98,21 +123,8 @@ if ($method === 'POST') {
     // -----------------------------------------------------------
     if ($override === 'PUT') {
 
-        // Besitzer oder Admin prüfen
-        $stmt = $pdo->prepare("SELECT user_id FROM spots WHERE id = ?");
-        $stmt->execute([$spotId]);
-        $row = $stmt->fetch();
-
-        if (!$row) {
-            http_response_code(404);
-            echo json_encode(['error' => 'Spot nicht gefunden.']);
-            exit;
-        }
-        if ((int)$row['user_id'] !== (int)$_SESSION['user_id'] && !$isAdmin) {
-            http_response_code(403);
-            echo json_encode(['error' => 'Keine Berechtigung.']);
-            exit;
-        }
+        // Besitzer oder Admin prüfen (fremde unsichtbare Spots -> 404)
+        spot_api_require_owner($pdo, $spotId, (int)$_SESSION['user_id'], $isAdmin);
 
         // Eingaben holen
         $name        = trim(post_str('name'));
@@ -147,6 +159,7 @@ if ($method === 'POST') {
         }
 
         try {
+            $pdo->beginTransaction();
             $stmt = $pdo->prepare(
                 "UPDATE spots SET name = ?, description = ?, spot_type = ?, difficulty = ?,
                                   visibility = COALESCE(?, visibility)
@@ -155,8 +168,13 @@ if ($method === 'POST') {
             $stmt->execute([$name, $description, $spotType, $difficulty,
                             $visibility === '' ? null : $visibility, $spotId]);
 
-            // Jetzt oeffentlich und noch nie angekuendigt -> Discord nachholen
-            discord_announce_if_due($pdo, $spotId);
+            // Jetzt "Nur ich" -> fremde Favoriten aufraeumen
+            spot_drop_foreign_favorites_if_private($pdo, $spotId);
+            $pdo->commit();
+
+            // Discord an die Sichtbarkeit anpassen (privat -> loeschen,
+            // oeffentlich/Mitglieder und nicht angekuendigt -> posten)
+            discord_sync_visibility($pdo, $spotId);
 
             // Aktualisierter Spot zurückgeben
             $stmt = $pdo->prepare(
@@ -171,6 +189,9 @@ if ($method === 'POST') {
             echo json_encode($stmt->fetch(), JSON_UNESCAPED_UNICODE);
 
         } catch (PDOException $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             error_log('spot.php PUT error: ' . $e->getMessage());
             http_response_code(500);
             echo json_encode(['error' => 'Datenbankfehler.']);
@@ -183,21 +204,8 @@ if ($method === 'POST') {
     // -----------------------------------------------------------
     if ($override === 'DELETE') {
 
-        // Besitzer oder Admin prüfen
-        $stmt = $pdo->prepare("SELECT user_id FROM spots WHERE id = ?");
-        $stmt->execute([$spotId]);
-        $row = $stmt->fetch();
-
-        if (!$row) {
-            http_response_code(404);
-            echo json_encode(['error' => 'Spot nicht gefunden.']);
-            exit;
-        }
-        if ((int)$row['user_id'] !== (int)$_SESSION['user_id'] && !$isAdmin) {
-            http_response_code(403);
-            echo json_encode(['error' => 'Keine Berechtigung.']);
-            exit;
-        }
+        // Besitzer oder Admin prüfen (fremde unsichtbare Spots -> 404)
+        spot_api_require_owner($pdo, $spotId, (int)$_SESSION['user_id'], $isAdmin);
 
         try {
             // Bilder vom Dateisystem entfernen, bevor der DB-Cascade die

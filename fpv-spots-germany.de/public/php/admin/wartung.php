@@ -182,17 +182,17 @@ $baseUrlOk = discord_base_url() !== '';
                             </thead>
                             <tbody>
                             <?php foreach ($recentSpots as $s): $sid = (int)$s['id'];
-                                // Nicht-oeffentliche Spots postet discord_notify_new_spot() nicht
-                                $sPublic = $s['visibility'] === 'public'; ?>
+                                // "Nur ich"-Spots postet discord_notify_new_spot() nicht
+                                $sPostbar = $s['visibility'] !== 'private'; ?>
                                 <tr>
                                     <td>
                                         <input class="form-check-input" type="checkbox" name="spot_ids[]"
-                                               value="<?= $sid ?>" id="spot-<?= $sid ?>"<?= $sPublic ? '' : ' disabled title="Nicht öffentlich – wird nicht gepostet"' ?>>
+                                               value="<?= $sid ?>" id="spot-<?= $sid ?>"<?= $sPostbar ? '' : ' disabled title="Privat – wird nicht gepostet"' ?>>
                                     </td>
                                     <td><?= $sid ?></td>
                                     <td>
                                         <label for="spot-<?= $sid ?>" class="mb-0"><?= $e($s['name']) ?></label>
-                                        <?= spot_visibility_badge($s['visibility'], (int)$s['user_id'] === $userId) ?>
+                                        <?= spot_visibility_badge($s['visibility'], (int)$s['user_id'] === (int)$_SESSION['user_id']) ?>
                                         <a href="/spot_detail.php?id=<?= $sid ?>" class="ms-1 small" target="_blank" rel="noopener">
                                             <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i><span class="visually-hidden">Spot öffnen</span>
                                         </a>

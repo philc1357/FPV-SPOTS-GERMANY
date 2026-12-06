@@ -2,3 +2,28 @@
     Require all denied
 </FilesMatch>
 Options -Indexes
+
+# =============================================================
+# Spot-Fotos nur über den Torwächter ausliefern
+#
+# Jede Anfrage in diesem Ordner (auch thumbs/) geht intern an
+# public/php/api/spot_image.php. Der Torwächter prüft die Sichtbarkeit
+# des zugehörigen Spots (spot_can_view). Apache liefert hier keine
+# Datei direkt aus: Was nicht dem Namensschema entspricht, bekommt 404.
+#
+# Die Regeln gelten für thumbs/ mit, weil dort keine eigene
+# .htaccess liegt. END beendet die Rewrite-Verarbeitung auch nach
+# der internen Weiterleitung. Dadurch greifen die Regeln der
+# Root-.htaccess nicht erneut, auch nicht deren 301 für
+# /public/php/api/.
+# =============================================================
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(thumbs/)?([a-f0-9]{32}\.(?:jpe?g|png|webp|gif))$ /public/php/api/spot_image.php?f=$2&t=$1 [END]
+    RewriteRule ^ - [R=404,L]
+</IfModule>
+
+# Ohne mod_rewrite lieber gar nichts ausliefern als alles
+<IfModule !mod_rewrite.c>
+    Require all denied
+</IfModule>

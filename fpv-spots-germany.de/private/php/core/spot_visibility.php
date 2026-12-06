@@ -112,6 +112,23 @@ function spot_check_access(PDO $pdo, int $spotId, int $viewerId, bool $isAdmin):
     return $spot;
 }
 
+/**
+ * Entfernt fremde Favoriten, wenn der Spot (jetzt) "Nur ich" ist.
+ * Andere Nutzer sehen ihn dann nicht mehr und koennten den Favoriten
+ * auch nicht mehr entfernen (favorite_submit.php prueft die
+ * Sichtbarkeit). Der Favorit des Erstellers bleibt. Bei "Nur
+ * Mitglieder" passiert nichts, denn Mitglieder sehen den Spot weiter.
+ * In derselben Transaktion wie das UPDATE der Sichtbarkeit aufrufen.
+ */
+function spot_drop_foreign_favorites_if_private(PDO $pdo, int $spotId): void
+{
+    $pdo->prepare(
+        "DELETE f FROM spot_favorites f
+           JOIN spots s ON s.id = f.spot_id
+          WHERE f.spot_id = ? AND s.visibility = 'private' AND f.user_id <> s.user_id"
+    )->execute([$spotId]);
+}
+
 // -------------------------------------------------------------
 // f) Anzeige
 // -------------------------------------------------------------

@@ -26,6 +26,25 @@
         });
     }
 
+    // ── Kontowechsel erkennen ───────────────────────────────
+    // Der Service Worker leert seinen API-Cache (Kartendaten inkl.
+    // Mitglieder- und privater Spots) nur bei Login-/Logout-Formularen.
+    // Laeuft eine Session einfach ab oder wechselt das Konto auf anderem
+    // Weg, merkt das nur die Seite: app-user-id weicht vom zuletzt
+    // gesehenen Wert ab (auch beim ersten Besuch) -> Cache leeren lassen.
+    (function () {
+        var uidMeta = document.querySelector('meta[name="app-user-id"]');
+        if (!uidMeta || !('serviceWorker' in navigator)) return;
+        var uid = uidMeta.getAttribute('content') || '0';
+        var last = null;
+        try { last = localStorage.getItem('fpv-sw-uid'); } catch (e) { /* Privatmodus */ }
+        if (last === uid) return;
+        navigator.serviceWorker.ready.then(function (reg) {
+            if (reg.active) reg.active.postMessage({ type: 'CLEAR_USER_CACHES' });
+            try { localStorage.setItem('fpv-sw-uid', uid); } catch (e) { /* Privatmodus */ }
+        });
+    })();
+
     // ── SW Update-Erkennung ─────────────────────────────────
     function handleSWRegistration(reg) {
         reg.addEventListener('updatefound', function () {

@@ -16,10 +16,19 @@ declare(strict_types=1);
 // Die Admin-Wartungsseite (/wartung.php) nutzt discord_notify_new_spot()
 // außerdem zum Nachmelden einzelner Spots.
 //
-// Sichtbarkeit: Angekündigt werden nur öffentliche Spots. Nach einem
-// erfolgreichen Post steht spots.discord_announced_at. Anlegen und
-// Bearbeiten rufen discord_announce_if_due() auf – ein Spot, der erst
-// später auf "öffentlich" gestellt wird, wird so einmalig nachgemeldet.
+// Sichtbarkeit (Regel seit 06.12.2026):
+//   - Angekündigt werden öffentliche UND "Nur Mitglieder"-Spots, beim
+//     Anlegen und beim späteren Umstellen. Mitglieder-Spots ohne Foto:
+//     Der Bild-Torwächter (api/spot_image.php) gibt Discord als Gast
+//     keine Fotos nicht öffentlicher Spots heraus.
+//   - "Nur ich"-Spots werden nie angekündigt. Wird ein angekündigter
+//     Spot auf "Nur ich" gestellt, wird die Nachricht gelöscht und die
+//     Ankündigung zurückgesetzt. Wird er später wieder Mitglieder oder
+//     öffentlich, wird neu gepostet.
+//   - Öffentlich <-> Mitglieder lässt die bestehende Nachricht stehen.
+// Nach einem erfolgreichen Post stehen spots.discord_announced_at und
+// spots.discord_message_id (Antwort von ?wait=true). Anlegen ruft
+// discord_announce_if_due() auf, Bearbeiten discord_sync_visibility().
 //
 // "Best effort" wie push.php: fehlt die Konfiguration oder ist
 // Discord nicht erreichbar, wird nur geloggt – die Spot-Anlage
@@ -115,6 +124,8 @@ function discord_cut(string $text, int $max): string
  */
 function discord_build_spot_payload(int $spotId, array $spot, ?string $imageFile, string $baseUrl): array
 {
+    $membersOnly = ($spot['visibility'] ?? 'public') === 'members';
+
     $field = static fn(string $name, string $value): array => [
         'name'   => $name,
         'value'  => $value !== '' ? discord_cut($value, DISCORD_FIELD_MAX) : '–',
@@ -138,6 +149,13 @@ function discord_build_spot_payload(int $spotId, array $spot, ?string $imageFile
             $spacer,
         ],
     ];
+    if ($membersOnly) {
+        $embed['fields'][] = [
+            'name'   => '🔒 Sichtbarkeit',
+            'value'  => 'Nur für Mitglieder – zum Ansehen einloggen',
+            'inline' => false,
+        ];
+    }
 
     $payload = [
         'username'         => DISCORD_BOT_NAME,
@@ -151,7 +169,8 @@ function discord_build_spot_payload(int $spotId, array $spot, ?string $imageFile
         $embed['thumbnail']    = ['url' => $baseUrl . DISCORD_LOGO_PATH];
         $payload['avatar_url'] = $baseUrl . DISCORD_LOGO_PATH;
 
-        if ($imageFile !== null && $imageFile !== '') {
+        // Foto nur bei öffentlichen Spots (Torwächter, siehe Kopf)
+        if (!$membersOnly && $imageFile !== null && $imageFile !== '') {
             $embed['image'] = ['url' => $baseUrl . DISCORD_UPLOAD_PATH . rawurlencode(basename($imageFile))];
         }
     }
@@ -165,44 +184,91 @@ function discord_build_spot_payload(int $spotId, array $spot, ?string $imageFile
 // Versand
 // =============================================================
 
-/** Schickt den Payload per POST an den Webhook. true bei HTTP 2xx. */
-function discord_send(string $webhookUrl, array $payload): bool
+/**
+ * HTTP-Aufruf an den Webhook. Liefert [Statuscode, Body].
+ * Eigene Funktion, damit Tests einen Ersatz definieren können, bevor
+ * diese Datei geladen wird (function_exists-Guard). Statuscode 0
+ * bedeutet: keine Antwort (Timeout, DNS, ...).
+ */
+if (!function_exists('discord_http')) {
+    function discord_http(string $method, string $url, ?string $json): array
+    {
+        $ch = curl_init($url);
+        if ($ch === false) {
+            return [0, ''];
+        }
+        $opts = [
+            CURLOPT_CUSTOMREQUEST  => $method,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 2,
+            CURLOPT_TIMEOUT        => 4,
+            CURLOPT_FOLLOWLOCATION => false,
+        ];
+        if ($json !== null) {
+            $opts[CURLOPT_POSTFIELDS] = $json;
+            $opts[CURLOPT_HTTPHEADER] = ['Content-Type: application/json'];
+        }
+        curl_setopt_array($ch, $opts);
+
+        $body   = curl_exec($ch);
+        $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err    = curl_error($ch);
+        curl_close($ch);
+
+        if ($err !== '') {
+            error_log('discord.php: cURL-Fehler: ' . $err);
+        }
+        return [$status, is_string($body) ? $body : ''];
+    }
+}
+
+/**
+ * Schickt den Payload per POST an den Webhook.
+ * ?wait=true: Discord antwortet mit der erzeugten Nachricht. Deren ID
+ * wird gebraucht, um sie beim Umstellen auf "Nur ich" zu löschen.
+ *
+ * @return string|null Message-ID ('' wenn die Antwort keine brauchbare
+ *                     ID enthält), null bei Fehlschlag
+ */
+function discord_send(string $webhookUrl, array $payload): ?string
 {
     try {
         $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
     } catch (JsonException $e) {
         error_log('discord.php: JSON-Fehler: ' . $e->getMessage());
-        return false;
+        return null;
     }
 
-    $ch = curl_init($webhookUrl);
-    if ($ch === false) {
-        return false;
-    }
-
-    curl_setopt_array($ch, [
-        CURLOPT_POST           => true,
-        CURLOPT_POSTFIELDS     => $json,
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_CONNECTTIMEOUT => 2,
-        CURLOPT_TIMEOUT        => 4,
-        CURLOPT_FOLLOWLOCATION => false,
-        CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
-    ]);
-
-    $body   = curl_exec($ch);
-    $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $err    = curl_error($ch);
-    curl_close($ch);
+    [$status, $body] = discord_http('POST', $webhookUrl . '?wait=true', $json);
 
     if ($status < 200 || $status >= 300) {
         // Webhook-URL enthält das Token -> nie mitloggen
-        $snippet = is_string($body) ? mb_substr($body, 0, 200, 'UTF-8') : '';
-        error_log('discord.php: Versand fehlgeschlagen (HTTP ' . $status
-            . ($err !== '' ? ', ' . $err : '') . ') ' . $snippet);
+        error_log('discord.php: Versand fehlgeschlagen (HTTP ' . $status . ') '
+            . mb_substr($body, 0, 200, 'UTF-8'));
+        return null;
+    }
+
+    $msg = json_decode($body, true);
+    $id  = is_array($msg) && isset($msg['id']) ? (string)$msg['id'] : '';
+    return preg_match('/^\d{1,25}$/', $id) ? $id : '';
+}
+
+/**
+ * Löscht eine per Webhook gepostete Nachricht.
+ * 404 gilt als Erfolg: Die Nachricht ist schon weg (z. B. von Hand gelöscht).
+ */
+function discord_delete_message(string $webhookUrl, string $messageId): bool
+{
+    if (!preg_match('/^\d{1,25}$/', $messageId)) {
         return false;
     }
-    return true;
+    [$status, $body] = discord_http('DELETE', $webhookUrl . '/messages/' . $messageId, null);
+    if (($status >= 200 && $status < 300) || $status === 404) {
+        return true;
+    }
+    error_log('discord.php: Löschen fehlgeschlagen (HTTP ' . $status . ') '
+        . mb_substr($body, 0, 200, 'UTF-8'));
+    return false;
 }
 
 /**
@@ -220,13 +286,13 @@ function discord_notify_new_spot(PDO $pdo, int $spotId): bool
     }
 
     try {
-        // Nur öffentliche Spots – Mitglieder-/private Spots nie in Discord
+        // Öffentliche und Mitglieder-Spots – "Nur ich" nie in Discord
         $stmt = $pdo->prepare(
             "SELECT s.name, s.description, s.spot_type, s.difficulty,
-                    s.bundesland, u.username
+                    s.bundesland, s.visibility, u.username
                FROM spots s
                JOIN users u ON u.id = s.user_id
-              WHERE s.id = ? AND s.visibility = 'public'"
+              WHERE s.id = ? AND s.visibility IN ('public','members')"
         );
         $stmt->execute([$spotId]);
         $spot = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -245,11 +311,13 @@ function discord_notify_new_spot(PDO $pdo, int $spotId): bool
         $imageFile = $img->fetchColumn();
         $imageFile = is_string($imageFile) ? $imageFile : null;
 
-        $payload = discord_build_spot_payload($spotId, $spot, $imageFile, discord_base_url());
-        if (!discord_send($webhookUrl, $payload)) {
+        $payload   = discord_build_spot_payload($spotId, $spot, $imageFile, discord_base_url());
+        $messageId = discord_send($webhookUrl, $payload);
+        if ($messageId === null) {
             return false;
         }
-        $pdo->prepare('UPDATE spots SET discord_announced_at = NOW() WHERE id = ?')->execute([$spotId]);
+        $pdo->prepare('UPDATE spots SET discord_announced_at = NOW(), discord_message_id = ? WHERE id = ?')
+            ->execute([$messageId !== '' ? $messageId : null, $spotId]);
         return true;
     } catch (Throwable $e) {
         error_log('discord.php: ' . $e->getMessage());
@@ -258,15 +326,17 @@ function discord_notify_new_spot(PDO $pdo, int $spotId): bool
 }
 
 /**
- * Kündigt einen Spot nur an, wenn er öffentlich ist und noch nie
- * angekündigt wurde (Anlegen + Umstellen auf öffentlich). Wirft nie.
+ * Kündigt einen Spot nur an, wenn er öffentlich oder "Nur Mitglieder"
+ * ist und (noch) nicht angekündigt wurde. Gilt beim Anlegen und beim
+ * Umstellen, auch nach einem Rückzug durch discord_retract_if_private().
+ * Wirft nie.
  */
 function discord_announce_if_due(PDO $pdo, int $spotId): bool
 {
     try {
         $stmt = $pdo->prepare(
             "SELECT 1 FROM spots
-              WHERE id = ? AND visibility = 'public' AND discord_announced_at IS NULL"
+              WHERE id = ? AND visibility IN ('public','members') AND discord_announced_at IS NULL"
         );
         $stmt->execute([$spotId]);
         if (!$stmt->fetchColumn()) {
@@ -277,4 +347,60 @@ function discord_announce_if_due(PDO $pdo, int $spotId): bool
         return false;
     }
     return discord_notify_new_spot($pdo, $spotId);
+}
+
+/**
+ * Zieht die Ankündigung eines Spots zurück, der jetzt "Nur ich" ist:
+ * Discord-Nachricht löschen, discord_announced_at und
+ * discord_message_id leeren. Ein späteres Umstellen auf Mitglieder
+ * oder öffentlich postet dann neu. Wirft nie.
+ *
+ * Altbestand ohne gespeicherte Message-ID: Die Nachricht lässt sich
+ * nicht automatisch löschen. Es wird nur geloggt, damit ein Admin sie
+ * von Hand entfernt. Die Ankündigung wird trotzdem zurückgesetzt.
+ * Fehlt die Webhook-Konfiguration oder schlägt das Löschen fehl, bleibt
+ * alles stehen. Beim nächsten Speichern wird es erneut versucht.
+ */
+function discord_retract_if_private(PDO $pdo, int $spotId): bool
+{
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT discord_message_id FROM spots
+              WHERE id = ? AND visibility = 'private' AND discord_announced_at IS NOT NULL"
+        );
+        $stmt->execute([$spotId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            return false;
+        }
+
+        $messageId = (string)($row['discord_message_id'] ?? '');
+        if ($messageId !== '') {
+            $webhookUrl = discord_webhook_url();
+            if ($webhookUrl === '' || !discord_delete_message($webhookUrl, $messageId)) {
+                return false;
+            }
+        } else {
+            error_log('discord.php: Spot ' . $spotId . ' ist jetzt privat, die alte Discord-Nachricht'
+                . ' hat keine gespeicherte ID – bitte im Discord von Hand löschen');
+        }
+
+        $pdo->prepare('UPDATE spots SET discord_announced_at = NULL, discord_message_id = NULL WHERE id = ?')
+            ->execute([$spotId]);
+        return true;
+    } catch (Throwable $e) {
+        error_log('discord.php: ' . $e->getMessage());
+        return false;
+    }
+}
+
+/**
+ * Nach dem Bearbeiten: Discord an die aktuelle Sichtbarkeit anpassen.
+ * "Nur ich" -> Nachricht zurückziehen; öffentlich/Mitglieder und nicht
+ * angekündigt -> posten. Wirft nie.
+ */
+function discord_sync_visibility(PDO $pdo, int $spotId): void
+{
+    discord_retract_if_private($pdo, $spotId);
+    discord_announce_if_due($pdo, $spotId);
 }

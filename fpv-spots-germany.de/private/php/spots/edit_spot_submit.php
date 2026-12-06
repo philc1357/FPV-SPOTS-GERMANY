@@ -152,6 +152,9 @@ try {
     $stmt->execute([$name, $description, $spotType, $difficulty, $parkingInfo, $copterSize, $features,
                     $visibility === '' ? null : $visibility, $spotId]);
 
+    // Jetzt "Nur ich" -> fremde Favoriten aufraeumen
+    spot_drop_foreign_favorites_if_private($pdo, $spotId);
+
     // Videos des Erstellers: alte löschen, neue komplett einfügen
     // (Edit-Form überträgt dessen vollständige Liste; fremde Videos bleiben)
     $pdo->prepare("DELETE FROM spot_videos WHERE spot_id = ? AND user_id = ?")->execute([$spotId, $spotOwnerId]);
@@ -173,8 +176,9 @@ try {
     error_log('edit_spot_submit.php error: ' . $e->getMessage());
 }
 
-// Jetzt oeffentlich und noch nie angekuendigt -> im Discord nachholen
-discord_announce_if_due($pdo, $spotId);
+// Discord an die Sichtbarkeit anpassen: privat -> Nachricht loeschen,
+// oeffentlich/Mitglieder und nicht angekuendigt -> posten
+discord_sync_visibility($pdo, $spotId);
 
 header("Location: /edit_spot.php?id=$spotId&success=1");
 exit;
