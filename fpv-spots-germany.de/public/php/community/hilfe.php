@@ -54,9 +54,11 @@ $csrfToken  = $_SESSION['csrf_token'];
                         Satellitenansicht hilft, Gelände und Bebauung vorab einzuschätzen.</li>
                     <li><strong>Legende &amp; Filter:</strong> Über die Legende blendest du Spots nach Typ,
                         Schwierigkeit und Coptergröße (Tinywhoop, 2–3 Zoll, 4–5 Zoll, 5+ Zoll) ein und aus.
-                        Unter <em>Muss haben</em> wählst du Merkmale wie Dives, enge Gaps oder Indoor (der Spot
-                        braucht alle angehakten), unter <em>Meiden</em> blendest du Spots z.&nbsp;B. mit vielen
-                        Menschen oder Kameras aus. Eingeloggt filterst du zusätzlich nach <em>Sichtbarkeit</em>
+                        Bei den Merkmalen zeigt <em>Geeignet für</em> Spots, die zu mindestens einem angehakten
+                        Flugstil passen (z.&nbsp;B. Freestyle oder Cinematic). Unter <em>Am Spot</em> muss der Spot
+                        alles Angehakte haben, etwa Dive-Objekte und Bäume. Mit <em>Vorsicht</em> blendest du Spots
+                        z.&nbsp;B. mit Wasser oder vielen Menschen aus, mit <em>Zugang</em> etwa Spots, für die
+                        eine Erlaubnis nötig ist. Spots ohne Angabe zum Zugang bleiben dabei sichtbar. Eingeloggt filterst du zusätzlich nach <em>Sichtbarkeit</em>
                         (öffentlich, nur Mitglieder, deine privaten Spots). Deine Auswahl wird gespeichert und ist beim nächsten Besuch wieder aktiv.</li>
                     <li><strong>Zu meinem Standort:</strong> Mit dem Standort-Button springst du zu deiner
                         aktuellen Position, um Spots in der Nähe zu finden. Dein Standort bleibt lokal im
@@ -101,7 +103,11 @@ $csrfToken  = $_SESSION['csrf_token'];
                     Dafür brauchst du ein kostenloses Konto. Melde dich an, öffne die Karte und
                     <strong>tippe auf die Stelle</strong>, an der dein Spot liegt. Es öffnet sich ein
                     Formular, in dem du Name, Beschreibung, Spot-Typ, Schwierigkeit, geeignete
-                    Coptergrößen, Parkmöglichkeiten und optional bis zu 20 YouTube-Links einträgst. Auch auf der Detailseite
+                    Coptergrößen, Parkmöglichkeiten und optional bis zu 20 YouTube-Links einträgst.
+                    Über Merkmale beschreibst du, wofür der Spot taugt (<em>Geeignet für</em>), was es dort
+                    gibt (<em>Am Spot</em>) und worauf man achten muss (<em>Vorsicht</em>). Unter
+                    <em>Zugang</em> gibst du an, ob eine Erlaubnis nötig ist, wie gut der Spot erreichbar ist
+                    und wann man dort am besten fliegt. Alle Merkmale sind freiwillig. Auch auf der Detailseite
                     jedes Spots können alle angemeldeten Nutzer weitere YouTube-Videos verlinken.
                     Die Koordinaten übernimmt die Karte automatisch.
                 </p>

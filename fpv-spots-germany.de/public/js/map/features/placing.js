@@ -25,6 +25,7 @@ function createFormHasData() {
            form.querySelector('[name="spot_type"]').value !== '' ||
            form.querySelector('[name="difficulty"]').value !== '' ||
            form.querySelector('[name="features[]"]:checked, [name="copter_size[]"]:checked') !== null ||
+           [...form.querySelectorAll('select[name^="access_"], select[name="best_time"]')].some(sel => sel.value !== '') ||
            form.querySelector('[name="visibility"]:checked:not([value="public"])') !== null ||
            createPhotosSelected();
 }

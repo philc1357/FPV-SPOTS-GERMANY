@@ -273,6 +273,11 @@
 /* ------------------------------------------------------------
    8. Beschreibung: Parkmoeglichkeit
    ------------------------------------------------------------ */
+/* Spot-Infos (Merkmale + Zugang) zwischen Beschreibung und Parken;
+   Darstellung der <dl> selbst in components.css (B5a) */
+.sd-traits { margin: 0 0 18px; }
+.sd-traits .fsg-h3 { margin-bottom: 10px; }
+
 .sd-parking {
     display: flex;
     align-items: flex-start;

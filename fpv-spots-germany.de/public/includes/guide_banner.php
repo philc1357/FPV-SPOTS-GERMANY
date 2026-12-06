@@ -19,7 +19,7 @@
             <li class="mb-2">
                 <strong>Karte &amp; Legende:</strong> Jeder Marker ist ein Spot &ndash; die Farbe zeigt den Typ,
                 der Ring die Schwierigkeit. Über die <i class="bi bi-list-ul"></i> Legende filterst du nach Typ,
-                Schwierigkeit, Copter-Größe und Merkmalen (z.&nbsp;B. Dives oder „viele Menschen“ meiden) und wechselst zwischen Straße, Satellit und Hybrid.
+                Schwierigkeit, Copter-Größe und Merkmalen (z.&nbsp;B. Freestyle, Dive-Objekte oder „viele Menschen“ meiden) und wechselst zwischen Straße, Satellit und Hybrid.
             </li>
             <li class="mb-2">
                 <strong>Spot ansehen:</strong> Marker antippen für die Kurzinfo &ndash; „Details“ öffnet Fotos,

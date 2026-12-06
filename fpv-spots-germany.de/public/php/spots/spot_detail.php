@@ -36,7 +36,7 @@ if ($spotId <= 0) {
 $stmt = $pdo->prepare(
     "SELECT s.id, s.user_id, s.name, s.description,
             s.latitude, s.longitude, s.spot_type, s.difficulty,
-            s.copter_size, s.features,
+            s.copter_size, s.features, s.access_permission, s.access_location, s.best_time,
             s.parking_info, s.parking_updated_by, s.parking_updated_at,
             s.visibility, s.created_at, s.zones_checked_at, u.username,
             pu.username AS parking_editor
@@ -379,13 +379,6 @@ if ($a3Hint !== null && ($a3Hint['paragraf'] ?? '') !== '') {
                             <span class="fsg-tag"><?= $e(trim($cs)) ?></span>
                         <?php endforeach; ?>
                     <?php endif; ?>
-                    <?php foreach (spot_features_split($spot['features'] ?? '') as $feat): ?>
-                        <?php if (SPOT_FEATURES[$feat] === 'warn'): ?>
-                            <span class="fsg-tag fsg-tag--warn"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><?= $e($feat) ?></span>
-                        <?php else: ?>
-                            <span class="fsg-tag fsg-tag--feat"><?= $e($feat) ?></span>
-                        <?php endif; ?>
-                    <?php endforeach; ?>
                     <a href="#bewertung" class="sd-rating-inline">
                         <i class="bi bi-star-fill" aria-hidden="true"></i>
                         <?php if ($avgText !== null): ?>
@@ -576,6 +569,40 @@ if ($a3Hint !== null && ($a3Hint['paragraf'] ?? '') !== '') {
                     </div>
                 </header>
                 <p class="fsg-lead"><?= nl2br($e($spot['description'] ?: 'Für diesen Spot gibt es noch keine Beschreibung.')) ?></p>
+
+                <?php
+                // ------------------------------------------------
+                // Spot-Infos: Merkmale nach Gruppen + Zugang
+                // (Definition in spot_types.php, nur Gruppen mit Inhalt)
+                // ------------------------------------------------
+                $traitGroups = spot_features_grouped($spot['features'] ?? '');
+                $traitAccess = array_filter(
+                    array_map(static fn($f) => spot_access_valid($f, $spot[$f] ?? null), array_combine(array_keys(SPOT_ACCESS), array_keys(SPOT_ACCESS)))
+                );
+                ?>
+                <?php if ($traitGroups || $traitAccess): ?>
+                <div class="sd-traits">
+                    <h3 class="fsg-h3">Spot-Infos</h3>
+                    <dl class="spot-traits spot-traits--wide">
+                        <?php foreach ($traitGroups as $tgKey => $tgFeats): $tgDef = SPOT_FEATURE_GROUPS[$tgKey]; ?>
+                        <dt><span aria-hidden="true"><?= $e($tgDef['emoji']) ?></span><?= $e($tgDef['title']) ?></dt>
+                        <dd><div class="fsg-tags">
+                            <?php foreach ($tgFeats as $feat): ?>
+                            <span class="fsg-tag fsg-tag--<?= $e($tgKey) ?>"><?php if ($tgKey === 'warn'): ?><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><?php endif; ?><?= $e($feat) ?></span>
+                            <?php endforeach; ?>
+                        </div></dd>
+                        <?php endforeach; ?>
+                        <?php if ($traitAccess): ?>
+                        <dt><span aria-hidden="true"><?= $e(SPOT_ACCESS_EMOJI) ?></span><?= $e(SPOT_ACCESS_TITLE) ?></dt>
+                        <dd><div class="fsg-tags">
+                            <?php foreach ($traitAccess as $accField => $accVal): $accDef = SPOT_ACCESS[$accField]; ?>
+                            <span class="fsg-tag fsg-tag--access<?= in_array($accVal, $accDef['warn'], true) ? ' fsg-tag--warn' : '' ?>"><i class="bi <?= $e($accDef['icon']) ?>" aria-hidden="true"></i><span class="fsg-tag-key"><?= $e($accDef['label']) ?>:</span>&nbsp;<?= $e($accVal) ?></span>
+                            <?php endforeach; ?>
+                        </div></dd>
+                        <?php endif; ?>
+                    </dl>
+                </div>
+                <?php endif; ?>
 
                 <div class="sd-parking">
                     <span class="sd-parking-icon" aria-hidden="true"><i class="bi bi-p-square"></i></span>

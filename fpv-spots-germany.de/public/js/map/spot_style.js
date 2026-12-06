@@ -23,8 +23,14 @@ export const TYPE_TEXT_COLORS = Object.fromEntries(
     Object.entries(SPOT_META.types || {}).map(([t, v]) => [t, v.text])
 );
 
-/** Merkmal -> Gruppe ('flight' | 'warn') */
+/** Merkmal -> Gruppe ('suited' | 'onsite' | 'warn') */
 export const FEATURE_GROUPS = SPOT_META.features || {};
+
+/** Gruppe -> { title, emoji, filter: 'any'|'all'|'none', ... } (Reihenfolge = Anzeige) */
+export const FEATURE_GROUP_META = SPOT_META.groups || {};
+
+/** Zugang: { title, emoji, fields: { spalte: { label, icon, values, warn } } } */
+export const ACCESS_META = SPOT_META.access || { title: 'Zugang', emoji: '', fields: {} };
 
 /** Zerlegt den SET-Wert aus der API in eine Liste */
 export function splitFeatures(set) {

@@ -64,6 +64,8 @@ $copterSize    = implode(',', array_values(array_intersect($rawSizes, $allowedSi
 
 // Merkmale: Whitelist-Filterung der Mehrfachauswahl (optional)
 $features      = implode(',', spot_features_valid($_POST['features'] ?? null));
+// Zugang: je Feld Whitelist, leer/ungueltig = keine Angabe (NULL)
+$access        = spot_access_from_post();
 
 // =============================================================
 // YouTube-Videos einsammeln und validieren (max. SPOT_VIDEOS_MAX URLs)
@@ -186,10 +188,12 @@ $userId = (int)$_SESSION['user_id'];
 
 try {
     $stmt = $pdo->prepare(
-        "INSERT INTO spots (user_id, name, description, latitude, longitude, spot_type, difficulty, parking_info, copter_size, features, visibility)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO spots (user_id, name, description, latitude, longitude, spot_type, difficulty, parking_info, copter_size, features,
+                            access_permission, access_location, best_time, visibility)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     );
-    $stmt->execute([$userId, $name, $description, $lat, $lng, $spotType, $difficulty, $parkingInfo, $copterSize, $features, $visibility]);
+    $stmt->execute([$userId, $name, $description, $lat, $lng, $spotType, $difficulty, $parkingInfo, $copterSize, $features,
+                    $access['access_permission'], $access['access_location'], $access['best_time'], $visibility]);
     $newSpotId = (int)$pdo->lastInsertId();
 
     // YouTube-Videos einfügen (Reihenfolge per position)
@@ -210,8 +214,11 @@ try {
     // damit der Marker nach dem Redirect nicht durch den Filter versteckt wird.
     // Typen: legend_types_hidden fuehrt die ABGEWAEHLTEN Typen (neue Kategorien
     // sind so automatisch sichtbar) – der Typ des neuen Spots fliegt dort raus.
-    // Merkmal-Filter: "muss haben" behaelt nur Merkmale, die der neue Spot hat,
-    // "meiden" verliert die Merkmale, die er hat.
+    // Merkmal-Filter je Gruppe (siehe SPOT_FEATURE_GROUPS):
+    //   any  ("Geeignet fuer"): kein Treffer -> Filter leeren
+    //   all  ("Am Spot"):       nur Merkmale behalten, die der Spot hat
+    //   none ("Vorsicht"):      Merkmale des Spots aus dem Filter nehmen
+    // Zugang: ausgeblendete Werte, die der Spot hat, wieder einblenden.
     $allLegendDiffs = ['Anfänger', 'Mittel', 'Fortgeschritten', 'Profi'];
     $hiddenTypes = array_values(array_diff(legend_cookie_list('legend_types_hidden', $allowedTypes), [$spotType]));
     $legendDiffs = isset($_COOKIE['legend_diffs'])
@@ -232,10 +239,21 @@ try {
     ];
     setcookie('legend_types_hidden', implode(',', $hiddenTypes), $legendCookieOpts);
     $spotFeatures = spot_features_split($features);
-    $featReq  = array_values(array_intersect(legend_cookie_list('legend_feat_req', spot_features_of('flight')), $spotFeatures));
-    $featHide = array_values(array_diff(legend_cookie_list('legend_feat_hide', spot_features_of('warn')), $spotFeatures));
-    setcookie('legend_feat_req', implode(',', $featReq), $legendCookieOpts);
-    setcookie('legend_feat_hide', implode(',', $featHide), $legendCookieOpts);
+    foreach (SPOT_FEATURE_GROUPS as $fgKey => $fgDef) {
+        $fgSel = legend_cookie_list($fgDef['cookie'], spot_features_of($fgKey));
+        $fgHit = array_values(array_intersect($fgSel, $spotFeatures));
+        $fgSel = match ($fgDef['filter']) {
+            'any'   => $fgHit ? $fgSel : [],
+            'all'   => $fgHit,
+            default => array_values(array_diff($fgSel, $spotFeatures)),
+        };
+        setcookie($fgDef['cookie'], implode(',', $fgSel), $legendCookieOpts);
+    }
+    $accessHide = array_values(array_diff(
+        legend_cookie_list(SPOT_ACCESS_COOKIE, spot_access_cookie_keys()),
+        spot_access_keys_of($access)
+    ));
+    setcookie(SPOT_ACCESS_COOKIE, implode(',', $accessHide), $legendCookieOpts);
     setcookie('legend_diffs', implode(',', $legendDiffs), $legendCookieOpts);
     // Sichtbarkeit: eigener privater Spot laeuft in der Legende unter "own"
     $visKey     = $visibility === 'private' ? 'own' : $visibility;

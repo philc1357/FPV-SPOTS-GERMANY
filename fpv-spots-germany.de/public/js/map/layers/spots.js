@@ -2,7 +2,7 @@
 // Spot-Layer: Marker laden, anzeigen und filtern (ES-Modul)
 // =============================================================
 import { state, config } from '../state.js';
-import { buildIcon, splitFeatures } from '../spot_style.js';
+import { buildIcon, splitFeatures, FEATURE_GROUP_META, ACCESS_META } from '../spot_style.js';
 import { showA3Circle } from '../features/a3_circle.js';
 
 // Marker-Speicher: { spotId: { marker, spot } }
@@ -118,9 +118,14 @@ export function filterMarkersByType() {
     const checked = (filter) => Array.from(
         document.querySelectorAll(`.legend-cb[data-filter="${filter}"]:checked`)
     ).map(cb => cb.value);
-    // Merkmale: "muss haben" = alle (UND), "meiden" = keines davon
-    const featReq  = checked('feat-req');
-    const featHide = checked('feat-hide');
+    // Merkmal-Gruppen: Logik je Gruppe aus FEATURE_GROUP_META.filter
+    //   any = mind. eines, all = alle, none = keines (ausblenden)
+    const featFilters = Object.entries(FEATURE_GROUP_META)
+        .map(([group, meta]) => ({ mode: meta.filter, sel: checked(`feat-${group}`) }))
+        .filter(f => f.sel.length);
+    // Zugang: angehakte "feld:wert" ausblenden, ohne Angabe bleibt sichtbar
+    const accessHide = new Set(checked('access-hide'));
+    const accessFields = Object.keys(ACCESS_META.fields);
 
     const checkedTypes = new Set(
         Array.from(document.querySelectorAll('.legend-cb[data-filter="type"]:checked')).map(cb => cb.value)
@@ -141,9 +146,15 @@ export function filterMarkersByType() {
             return spot.copter_size.split(',').some(s => checkedSizes.has(s.trim()));
         })();
         const feats = new Set(splitFeatures(spot.features));
-        const passesFeat = featReq.every(f => feats.has(f)) && !featHide.some(f => feats.has(f));
+        const passesFeat = featFilters.every(({ mode, sel }) =>
+            mode === 'any' ? sel.some(f => feats.has(f))
+          : mode === 'all' ? sel.every(f => feats.has(f))
+          : !sel.some(f => feats.has(f))
+        );
+        const passesAccess = !accessHide.size
+            || !accessFields.some(field => spot[field] && accessHide.has(`${field}:${spot[field]}`));
         const passesVis  = !visFilterActive || checkedVis.has(visibilityClass(spot));
-        if (checkedTypes.has(spot.spot_type) && checkedDiffs.has(spot.difficulty) && passesSize && passesFeat && passesVis) {
+        if (checkedTypes.has(spot.spot_type) && checkedDiffs.has(spot.difficulty) && passesSize && passesFeat && passesAccess && passesVis) {
             if (!state.map.hasLayer(marker)) state.map.addLayer(marker);
         } else {
             if (state.map.hasLayer(marker)) state.map.removeLayer(marker);

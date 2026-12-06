@@ -108,11 +108,12 @@ DocumentRoot /pfad/zum/projekt/fpv-spots-germany.de
 ### Karte & Spots
 - Interaktive Vollbild-Karte mit Spot-Markern (Leaflet + OpenStreetMap / Esri Satellit)
 - Spot-Kategorien: Bando, Bauwerk, Steinbruch/Tagebau, Feld, Park & Spielplatz, Wald, Windpark, Berge & Aussicht, Sonstige (zentral in `private/php/core/spot_types.php`)
-- Spot-Merkmale (optional, mehrere je Spot): Dives, enge Gaps, Full-Send, Cinematic, Indoor sowie Hinweise Wasser, abgelegen, viele Menschen, Kamera/Security, Straße/Autobahn nah, nur sonntags
+- Spot-Merkmale (optional, mehrere je Spot, Chips im Formular): 🚁 Geeignet für (Freestyle, Cinematic, Long Range, Racing), 🌳 Am Spot (Dive-Objekte, Enge Gaps, Bäume, Gebäude/Ruine, Freifläche, Indoor), ⚠️ Vorsicht (Wasser, viele Menschen, Straße/Bahn nah, Kamera/Security)
+- 📍 Zugang (optional, je eine Einzelauswahl): Erlaubnis (frei/nötig/unklar), Lage (gut erreichbar/abgelegen), Beste Zeit (jederzeit/nur Wochenende/nur sonntags). Anzeige als Block „Spot-Infos“ im Karten-Panel, auf der Detailseite und im Discord-Embed
 - Schwierigkeitsgrade: Anfänger, Mittel, Fortgeschritten, Profi
 - Sichtbarkeit je Spot: Öffentlich, Nur Mitglieder (eingeloggte Nutzer) oder Nur ich (Ersteller); Admins sehen alle Spots. Zentrale Regel in `private/php/core/spot_visibility.php`, Marker-Symbol und Badge für nicht öffentliche Spots
 - Coptergröße je Spot: Tinywhoop, 2–3 Zoll, 4–5 Zoll, 5+ Zoll
-- Filterbare Kartenlegende (Typ, Schwierigkeit, Coptergröße, Sichtbarkeit für Eingeloggte und Merkmale – „muss haben“ = alle, „meiden“ = ausblenden; persistiert per Cookie)
+- Filterbare Kartenlegende (Typ, Schwierigkeit, Coptergröße, Sichtbarkeit für Eingeloggte, Merkmale – „Geeignet für“ = mind. eines, „Am Spot“ = alle, „Vorsicht“ = ausblenden – und Zugang – angehakte Werte ausblenden, ohne Angabe bleibt sichtbar; persistiert per Cookie)
 - Standortanzeige (nur lokal im Browser, nicht gespeichert)
 - Spot-Favoriten: Spots merken und im Dashboard abrufen
 
@@ -360,7 +361,7 @@ Das Schema (`database_raw.sql`, mit Daten `database_full.sql`) enthält folgende
 | Tabelle | Beschreibung |
 |---------|-------------|
 | `users` | Benutzerkonten (username, email, password_hash, bio, avatar (Dateiname), admin-Flag, private-Flag, last_seen, terms_accepted_at, session_version) |
-| `spots` | FPV-Spots mit Koordinaten, Typ, Schwierigkeit, Coptergröße, Merkmalen (`features`, SET), Parkinformationen, Sichtbarkeit (`visibility`: public/members/private), `discord_announced_at`, `discord_message_id` und automatisch ermitteltem `bundesland` |
+| `spots` | FPV-Spots mit Koordinaten, Typ, Schwierigkeit, Coptergröße, Merkmalen (`features`, SET), Zugang (`access_permission`, `access_location`, `best_time`, je ENUM, NULL = keine Angabe), Parkinformationen, Sichtbarkeit (`visibility`: public/members/private), `discord_announced_at`, `discord_message_id` und automatisch ermitteltem `bundesland` |
 | `comments` | Kommentare zu Spots |
 | `ratings` | Sternebewertungen (1 Bewertung pro Nutzer pro Spot) |
 | `spot_images` | Hochgeladene Bilder, verknüpft mit Spot und Nutzer |
@@ -614,6 +615,34 @@ ALTER TABLE `spots`
   ADD COLUMN `bundesland_checked_at` datetime DEFAULT NULL AFTER `bundesland`,
   ADD KEY `idx_spots_bundesland` (`bundesland`,`visibility`);
 ```
+
+---
+
+## Spot-Merkmale
+
+Zentral definiert in `private/php/core/spot_types.php`: `SPOT_FEATURE_GROUPS` (Titel, Emoji,
+Filterlogik `any`/`all`/`none`, Cookie-Name), `SPOT_FEATURES` (Merkmal → Gruppe) und
+`SPOT_ACCESS` (Zugang-Spalten mit Werten). Das JS bekommt alles über `spot_types_json()`
+(Meta-Tag `app-spot-types`) und pflegt keine eigenen Listen.
+
+Alle Merkmale liegen in einer SET-Spalte `features`, die Gruppe ergibt sich aus
+`SPOT_FEATURES`. Die drei Zugang-Felder sind eigene ENUM-Spalten, weil sie Einzelauswahl sind.
+
+### Schema-Migration (06.12.2026, Merkmale v2)
+
+Skript `migration_2026-12-06_spot_merkmale.sql` im Repo-Root (gitignored). Ablauf auf
+Produktion: **Teil A → Code hochladen → sofort Teil B.**
+
+- **Teil A** erweitert das SET um die neuen Werte (ohne `Enge Gaps` – die Collation
+  `utf8mb4_general_ci` ist case-insensitiv, das wäre ein Duplikat von `enge Gaps`) und legt
+  `access_permission`, `access_location`, `best_time` an.
+- **Teil B** überträgt `abgelegen` → Lage, `nur sonntags` → Beste Zeit, benennt `Dives` →
+  `Dive-Objekte` und `Straße/Autobahn nah` → `Straße/Bahn nah` um, streicht `Full-Send` und
+  setzt danach die Endmenge des SET (dabei wird `enge Gaps` zu `Enge Gaps`).
+
+Die Legenden-Cookies `legend_feat_req`/`legend_feat_hide` werden von `save_legend.php`
+gelöscht und durch `legend_feat_suited`, `legend_feat_onsite`, `legend_feat_warn` und
+`legend_access_hide` ersetzt.
 
 ---
 

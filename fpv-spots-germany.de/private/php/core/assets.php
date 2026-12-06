@@ -15,7 +15,7 @@
    sonst liefert der Service Worker weiter die alten Dateien.
    ============================================================ */
 
-const ASSET_VERSION = '77';
+const ASSET_VERSION = '78';
 
 /**
  * Haengt den Versionsparameter an einen absoluten Asset-Pfad.

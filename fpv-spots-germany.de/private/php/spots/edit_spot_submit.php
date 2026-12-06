@@ -49,6 +49,8 @@ $copterSize   = implode(',', array_values(array_intersect($rawSizes, $allowedSiz
 
 // Merkmale: Whitelist-Filterung der Mehrfachauswahl (optional)
 $features     = implode(',', spot_features_valid($_POST['features'] ?? null));
+// Zugang: je Feld Whitelist, leer/ungueltig = keine Angabe (NULL)
+$access       = spot_access_from_post();
 
 if ($spotId <= 0) {
     header('Location: /dashboard.php');
@@ -146,10 +148,12 @@ try {
 
     $stmt = $pdo->prepare(
         "UPDATE spots SET name = ?, description = ?, spot_type = ?, difficulty = ?, parking_info = ?, copter_size = ?, features = ?,
+                          access_permission = ?, access_location = ?, best_time = ?,
                           visibility = COALESCE(?, visibility)
           WHERE id = ?"
     );
     $stmt->execute([$name, $description, $spotType, $difficulty, $parkingInfo, $copterSize, $features,
+                    $access['access_permission'], $access['access_location'], $access['best_time'],
                     $visibility === '' ? null : $visibility, $spotId]);
 
     // Jetzt "Nur ich" -> fremde Favoriten aufraeumen

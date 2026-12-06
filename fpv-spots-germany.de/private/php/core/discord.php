@@ -42,6 +42,8 @@ declare(strict_types=1);
 // (Menü in header.php und Hinweis in discord_banner.php).
 // =============================================================
 
+require_once __DIR__ . '/spot_types.php';
+
 // -------------------------------------------------------------
 // Einladungslink – in Discord ohne Ablauf und ohne Nutzungslimit
 // -------------------------------------------------------------
@@ -119,7 +121,8 @@ function discord_cut(string $text, int $max): string
 
 /**
  * Baut den Webhook-Payload für einen neuen Spot.
- * $spot: name, description, spot_type, difficulty, bundesland, username
+ * $spot: name, description, spot_type, difficulty, bundesland, username,
+ *        optional features + Zugang-Spalten (access_permission, access_location, best_time)
  * $imageFile: Dateiname des Titelbilds oder null
  */
 function discord_build_spot_payload(int $spotId, array $spot, ?string $imageFile, string $baseUrl): array
@@ -149,6 +152,31 @@ function discord_build_spot_payload(int $spotId, array $spot, ?string $imageFile
             $spacer,
         ],
     ];
+    // Spot-Infos: je Merkmal-Gruppe und Zugang ein ganzzeiliges Feld,
+    // nur wenn etwas gesetzt ist (Definition in spot_types.php)
+    foreach (spot_features_grouped($spot['features'] ?? '') as $fgKey => $fgFeats) {
+        $fgDef = SPOT_FEATURE_GROUPS[$fgKey];
+        $embed['fields'][] = [
+            'name'   => $fgDef['emoji'] . ' ' . $fgDef['title'],
+            'value'  => discord_cut(implode(' · ', $fgFeats), DISCORD_FIELD_MAX),
+            'inline' => false,
+        ];
+    }
+    $accessLines = [];
+    foreach (SPOT_ACCESS as $accField => $accDef) {
+        $accVal = spot_access_valid($accField, $spot[$accField] ?? null);
+        if ($accVal !== null) {
+            $accessLines[] = $accDef['label'] . ': ' . $accVal;
+        }
+    }
+    if ($accessLines) {
+        $embed['fields'][] = [
+            'name'   => SPOT_ACCESS_EMOJI . ' ' . SPOT_ACCESS_TITLE,
+            'value'  => discord_cut(implode("\n", $accessLines), DISCORD_FIELD_MAX),
+            'inline' => false,
+        ];
+    }
+
     if ($membersOnly) {
         $embed['fields'][] = [
             'name'   => '🔒 Sichtbarkeit',
@@ -289,6 +317,7 @@ function discord_notify_new_spot(PDO $pdo, int $spotId): bool
         // Öffentliche und Mitglieder-Spots – "Nur ich" nie in Discord
         $stmt = $pdo->prepare(
             "SELECT s.name, s.description, s.spot_type, s.difficulty,
+                    s.features, s.access_permission, s.access_location, s.best_time,
                     s.bundesland, s.visibility, u.username
                FROM spots s
                JOIN users u ON u.id = s.user_id

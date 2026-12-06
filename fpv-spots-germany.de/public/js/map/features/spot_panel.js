@@ -3,7 +3,7 @@
 // =============================================================
 import { config, state } from '../state.js';
 import { esc, escNl2br, thumbSrc, getOrCreateOffcanvas } from '../util.js';
-import { TYPE_COLORS, TYPE_TEXT_COLORS, FEATURE_GROUPS, VISIBILITY_META, splitFeatures } from '../spot_style.js';
+import { TYPE_COLORS, TYPE_TEXT_COLORS, FEATURE_GROUPS, FEATURE_GROUP_META, ACCESS_META, VISIBILITY_META, splitFeatures } from '../spot_style.js';
 import { showA3Circle, clearA3Circle } from './a3_circle.js';
 
 /** Haengt die Offcanvas-/Profillink-Handler ein (einmal beim Start) */
@@ -48,14 +48,38 @@ function visibilityBadge(visibility, ownerId) {
     return `<span class="badge text-bg-dark border border-secondary spot-vis-badge me-1"><i class="bi ${m.icon}" aria-hidden="true"></i> ${esc(label)}</span>`;
 }
 
-// Merkmale als Badges: Warn-Merkmale gelb mit Warnsymbol
-function featureBadges(set) {
-    const feats = splitFeatures(set);
-    if (!feats.length) return '';
-    return '<div class="mt-2">' + feats.map(f => FEATURE_GROUPS[f] === 'warn'
-        ? `<span class="badge text-bg-warning me-1"><i class="bi bi-exclamation-triangle-fill"></i> ${esc(f)}</span>`
-        : `<span class="badge text-bg-info me-1">${esc(f)}</span>`
-    ).join('') + '</div>';
+// ---------------------------------------------------------------
+// Spot-Infos: Merkmale nach Gruppen + Zugang als <dl>
+//
+// Gruppen, Titel und Werte kommen aus spot_types.php (app-spot-types).
+// Merkmale aus der API werden gegen FEATURE_GROUPS geprueft, Zugang-
+// Werte gegen ihre Whitelist – Unbekanntes wird nicht angezeigt.
+// Nur Gruppen mit Inhalt; ganz ohne Angaben kein Block.
+// ---------------------------------------------------------------
+function spotTraits(spot) {
+    const feats = splitFeatures(spot.features);
+    const rows  = [];
+    for (const [group, meta] of Object.entries(FEATURE_GROUP_META)) {
+        const inGroup = feats.filter(f => FEATURE_GROUPS[f] === group);
+        if (!inGroup.length) continue;
+        const icon = group === 'warn' ? '<i class="bi bi-exclamation-triangle" aria-hidden="true"></i>' : '';
+        rows.push(traitRow(meta.emoji, meta.title,
+            inGroup.map(f => `<span class="fsg-tag fsg-tag--${group}">${icon}${esc(f)}</span>`)));
+    }
+    const access = Object.entries(ACCESS_META.fields)
+        .filter(([field, def]) => def.values.includes(spot[field]))
+        .map(([field, def]) => {
+            const warn = def.warn.includes(spot[field]) ? ' fsg-tag--warn' : '';
+            return `<span class="fsg-tag fsg-tag--access${warn}"><i class="bi ${esc(def.icon)}" aria-hidden="true"></i>`
+                 + `<span class="fsg-tag-key">${esc(def.label)}:</span>&nbsp;${esc(spot[field])}</span>`;
+        });
+    if (access.length) rows.push(traitRow(ACCESS_META.emoji, ACCESS_META.title, access));
+    return rows.length ? `<dl class="spot-traits mb-3">${rows.join('')}</dl>` : '';
+}
+
+function traitRow(emoji, title, tags) {
+    return `<dt><span aria-hidden="true">${esc(emoji)}</span>${esc(title)}</dt>`
+         + `<dd><div class="fsg-tags">${tags.join('')}</div></dd>`;
 }
 
 export async function openSpotDetail(spot) {
@@ -81,8 +105,8 @@ export async function openSpotDetail(spot) {
             <span class="badge me-1" style="background:${TYPE_COLORS[spot.spot_type] ?? '#fd7e14'};color:${TYPE_TEXT_COLORS[spot.spot_type] ?? '#ffffff'}">${esc(spot.spot_type)}</span>
             <span class="badge text-bg-${diffColor}">${esc(spot.difficulty)}</span>
             ${spot.copter_size ? spot.copter_size.split(',').map(s => `<span class="badge text-bg-secondary ms-1">${esc(s.trim())}</span>`).join('') : ''}
-            ${featureBadges(spot.features)}
         </div>
+        ${spotTraits(spot)}
         <p class="mb-3">${escNl2br(spot.description || 'Keine Beschreibung vorhanden.')}</p>
         <p class="mb-3"><strong>Parkmöglichkeit:</strong><br>${esc(spot.parking_info || 'Unbekannt')}</p>
         <p class="text-secondary small mb-1">

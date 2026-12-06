@@ -229,8 +229,19 @@ body.spot-placing #mapLegend { display: none; }
     font-size: .7rem;
     text-align: center;
 }
-#mapLegend .collapse > label:first-child,
-#mapLegend .collapsing > label:first-child { margin-top: 8px; }
+/* Kurzer Hinweis zur Filterlogik + Unterueberschriften (Zugang) */
+#mapLegend .legend-hint {
+    margin: 6px 0 4px;
+    font-size: .72rem;
+    line-height: 1.3;
+    color: var(--fsg-muted, #94A3BA);
+}
+#mapLegend .legend-subtitle {
+    margin-top: 6px;
+    font-size: .72rem;
+    font-weight: 600;
+    color: var(--fsg-muted, #94A3BA);
+}
 
 /* Layer-Wechsler: über der Attribution-Zeile.
    z-index auf dem CONTAINER noetig, nicht auf den Kindern: Leaflet gibt

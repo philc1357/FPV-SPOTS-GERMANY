@@ -303,9 +303,118 @@ textarea.fsg-field { resize: none; }
 .fsg-tag--diff-warning { color: var(--fsg-warm);   border-color: rgba(var(--fsg-warm-rgb), .35);   background: rgba(var(--fsg-warm-rgb), .08); }
 .fsg-tag--diff-danger  { color: var(--fsg-danger); border-color: rgba(var(--fsg-danger-rgb), .35); background: rgba(var(--fsg-danger-rgb), .08); }
 .fsg-tag--diff-dark    { color: #C4A7FF;           border-color: rgba(196, 167, 255, .35);         background: rgba(196, 167, 255, .08); }
-/* Spot-Merkmale: Flug-Merkmal mit Akzent-Rand, Warn-Merkmal warm getoent */
-.fsg-tag--feat { border-color: var(--fsg-accent); }
-.fsg-tag--warn { color: var(--fsg-warm); border-color: rgba(var(--fsg-warm-rgb), .35); background: rgba(var(--fsg-warm-rgb), .08); }
+/* Spot-Merkmale je Gruppe:
+   Geeignet fuer = Akzent-Rand, Am Spot = ruhiges Blau,
+   Vorsicht = warm getoent, Zugang = neutral (Hinweiswerte warm) */
+.fsg-tag--suited { color: var(--fsg-text); border-color: rgba(var(--fsg-accent-rgb), .7); }
+.fsg-tag--onsite { color: var(--fsg-info); border-color: rgba(var(--fsg-info-rgb), .3); background: rgba(var(--fsg-info-rgb), .06); }
+.fsg-tag--warn   { color: var(--fsg-warm); border-color: rgba(var(--fsg-warm-rgb), .35); background: rgba(var(--fsg-warm-rgb), .08); }
+.fsg-tag--access .bi { color: var(--fsg-muted); }
+.fsg-tag--access.fsg-tag--warn .bi { color: inherit; }
+.fsg-tag-key { color: var(--fsg-muted); font-weight: 400; }
+.fsg-tag--warn .fsg-tag-key { color: inherit; opacity: .8; }
+
+/* ------------------------------------------------------------
+   B5a. Spot-Infos: Merkmale nach Gruppen (Karten-Panel + Detailseite)
+
+   <dl class="spot-traits">: links die Gruppe, rechts die Tags.
+   Schmal (Panel, Handy) steht die Gruppe ueber den Tags.
+   ------------------------------------------------------------ */
+.spot-traits {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 4px 16px;
+    margin: 0;
+}
+.spot-traits dt {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    color: var(--fsg-muted);
+    font-size: .8rem;
+    font-weight: 600;
+}
+.spot-traits dt:first-child { margin-top: 0; }
+.spot-traits dd { margin: 0; }
+.spot-traits .fsg-tags { gap: 6px; }
+@media (min-width: 576px) {
+    .spot-traits--wide { grid-template-columns: max-content 1fr; row-gap: 10px; }
+    .spot-traits--wide dt { margin-top: 0; min-height: 30px; }
+}
+
+/* ------------------------------------------------------------
+   B5b. Chips (Mehrfachauswahl mit .btn-check, Spot-Merkmale)
+
+   Gleiche Form wie .fsg-tag, damit Formular und Anzeige dieselbe
+   Sprache sprechen. Angehakt = Bernstein-Toenung mit Haken,
+   Vorsicht-Chips angehakt warm.
+   ------------------------------------------------------------ */
+.fsg-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.fsg-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid var(--fsg-line-2);
+    background: var(--fsg-surface-2);
+    color: var(--fsg-text-2);
+    font-size: .875rem;
+    font-weight: 500;
+    line-height: 1.2;
+    cursor: pointer;
+    user-select: none;
+    transition: border-color .15s, background-color .15s, color .15s;
+}
+.fsg-chip:hover { border-color: #3B4E6B; color: var(--fsg-text); }
+/* Haken erscheint nur im angehakten Zustand (Breite 0 -> kein Springen der Nachbarn) */
+.fsg-chip::before {
+    content: "";
+    width: 0;
+    height: .55em;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg) translateY(-1px);
+    opacity: 0;
+    transition: width .15s, opacity .15s;
+}
+.btn-check:checked + .fsg-chip {
+    color: var(--fsg-accent-hover);
+    border-color: var(--fsg-accent);
+    background: rgba(var(--fsg-accent-rgb), .14);
+}
+.btn-check:checked + .fsg-chip::before { width: .3em; opacity: 1; margin-left: 1px; }
+.btn-check:checked + .fsg-chip--warn {
+    color: var(--fsg-warm);
+    border-color: rgba(var(--fsg-warm-rgb), .6);
+    background: rgba(var(--fsg-warm-rgb), .1);
+}
+.btn-check:focus-visible + .fsg-chip {
+    outline: 2px solid var(--fsg-accent-hi);
+    outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+    .fsg-chip, .fsg-chip::before { transition: none; }
+}
+
+/* Gruppen im Spot-Formular (spot_features_select.php) */
+.spot-traits-group { margin: 0 0 14px; padding: 0; border: 0; min-width: 0; }
+.spot-traits-group:last-child { margin-bottom: 0; }
+.spot-traits-legend {
+    float: none;
+    width: auto;
+    margin: 0 0 6px;
+    padding: 0;
+    font-size: .8rem;
+    font-weight: 600;
+    color: var(--fsg-muted);
+}
 
 /* ------------------------------------------------------------
    B6. Auswahl-Kacheln (Radio als grosse Flaeche, mit .btn-check)

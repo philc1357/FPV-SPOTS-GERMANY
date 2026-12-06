@@ -26,9 +26,12 @@ $allTypes = spot_type_names();
 $allDiffs = ['Anfänger', 'Mittel', 'Fortgeschritten', 'Profi'];
 $allSizes = ['Tinywhoop', '2-3 Zoll', '3-5 Zoll', '5+ Zoll'];
 $legendTypes = array_diff($allTypes, legend_cookie_list('legend_types_hidden', $allTypes));
-// Merkmale: Default leer = kein Filter
-$legendFeatReq  = legend_cookie_list('legend_feat_req', spot_features_of('flight'));
-$legendFeatHide = legend_cookie_list('legend_feat_hide', spot_features_of('warn'));
+// Merkmale + Zugang: Default leer = kein Filter
+$legendFeat = [];
+foreach (SPOT_FEATURE_GROUPS as $fgKey => $fgDef) {
+    $legendFeat[$fgKey] = legend_cookie_list($fgDef['cookie'], spot_features_of($fgKey));
+}
+$legendAccessHide = legend_cookie_list(SPOT_ACCESS_COOKIE, spot_access_cookie_keys());
 $legendDiffs = isset($_COOKIE['legend_diffs'])
     ? array_intersect(explode(',', $_COOKIE['legend_diffs']), $allDiffs)
     : $allDiffs;
@@ -170,34 +173,63 @@ if (!empty($_SESSION['spot_error'])) {
         <?php endif; ?>
 
         <!-- ----------------------------------------------------------
-             Merkmal-Filter (eingeklappt)
+             Merkmal- und Zugang-Filter (eingeklappt)
 
-             "Muss haben": Spot braucht ALLE angehakten Flug-Merkmale.
-             "Meiden": Spots mit einem angehakten Warn-Merkmal werden
-             ausgeblendet. Ohne Haken wird nichts gefiltert.
+             Logik je Gruppe aus SPOT_FEATURE_GROUPS (spot_types.php):
+             "Geeignet für" = mind. eines, "Am Spot" = alle,
+             "Vorsicht" = ausblenden. Zugang: angehakte Werte werden
+             ausgeblendet, Spots ohne Angabe bleiben sichtbar.
+             Ohne Haken wird nichts gefiltert.
              ---------------------------------------------------------- -->
         <?php
-        $featGroups = [
-            'req'  => ['title' => 'Muss haben', 'icon' => 'bi-airplane', 'feats' => spot_features_of('flight'), 'sel' => $legendFeatReq],
-            'hide' => ['title' => 'Meiden',     'icon' => 'bi-exclamation-triangle', 'feats' => spot_features_of('warn'), 'sel' => $legendFeatHide],
+        $legendSections = [];
+        foreach (SPOT_FEATURE_GROUPS as $fgKey => $fgDef) {
+            $legendSections[$fgKey] = [
+                'title' => $fgDef['emoji'] . ' ' . $fgDef['title'],
+                'hint'  => $fgDef['hint'],
+                'sel'   => $legendFeat[$fgKey],
+                'items' => [['label' => null, 'opts' => array_map(
+                    static fn($f) => ['value' => $f, 'label' => $f],
+                    spot_features_of($fgKey)
+                )]],
+            ];
+        }
+        $accessItems = [];
+        foreach (SPOT_ACCESS as $accField => $accDef) {
+            $accessItems[] = ['label' => $accDef['label'], 'opts' => array_map(
+                static fn($v) => ['value' => $accField . ':' . $v, 'label' => $v],
+                $accDef['values']
+            )];
+        }
+        $legendSections['access'] = [
+            'title' => SPOT_ACCESS_EMOJI . ' ' . SPOT_ACCESS_TITLE,
+            'hint'  => 'Angehakte Werte werden ausgeblendet',
+            'sel'   => $legendAccessHide,
+            'items' => $accessItems,
         ];
-        foreach ($featGroups as $fgKey => $fg):
-            $fgOpen = !empty($fg['sel']);
+        foreach ($legendSections as $lsKey => $ls):
+            $lsOpen   = !empty($ls['sel']);
+            $lsFilter = $lsKey === 'access' ? 'access-hide' : 'feat-' . $lsKey;
         ?>
         <hr class="border-secondary my-3">
-        <button class="legend-collapse-btn<?= $fgOpen ? '' : ' collapsed' ?>" type="button"
-                data-bs-toggle="collapse" data-bs-target="#legendFeat-<?= $fgKey ?>"
-                aria-expanded="<?= $fgOpen ? 'true' : 'false' ?>" aria-controls="legendFeat-<?= $fgKey ?>">
-            <i class="bi <?= $fg['icon'] ?>" aria-hidden="true"></i> <?= $fg['title'] ?>
-            <span class="legend-feat-count" data-count-for="feat-<?= $fgKey ?>"><?= $fg['sel'] ? count($fg['sel']) : '' ?></span>
+        <button class="legend-collapse-btn<?= $lsOpen ? '' : ' collapsed' ?>" type="button"
+                data-bs-toggle="collapse" data-bs-target="#legendFeat-<?= $lsKey ?>"
+                aria-expanded="<?= $lsOpen ? 'true' : 'false' ?>" aria-controls="legendFeat-<?= $lsKey ?>">
+            <?= htmlspecialchars($ls['title'], ENT_QUOTES, 'UTF-8') ?>
+            <span class="legend-feat-count" data-count-for="<?= $lsFilter ?>"><?= $ls['sel'] ? count($ls['sel']) : '' ?></span>
             <i class="bi bi-chevron-down ms-auto legend-collapse-arrow" aria-hidden="true"></i>
         </button>
-        <div class="collapse<?= $fgOpen ? ' show' : '' ?>" id="legendFeat-<?= $fgKey ?>">
-            <?php foreach ($fg['feats'] as $feat):
-                $chk   = in_array($feat, $fg['sel'], true) ? ' checked' : '';
-                $featH = htmlspecialchars($feat, ENT_QUOTES, 'UTF-8');
-            ?>
-            <label><?= $featH ?><input type="checkbox" class="legend-cb" data-filter="feat-<?= $fgKey ?>" value="<?= $featH ?>"<?= $chk ?>></label><br>
+        <div class="collapse<?= $lsOpen ? ' show' : '' ?>" id="legendFeat-<?= $lsKey ?>">
+            <p class="legend-hint"><?= htmlspecialchars($ls['hint'], ENT_QUOTES, 'UTF-8') ?></p>
+            <?php foreach ($ls['items'] as $lsItem): ?>
+                <?php if ($lsItem['label'] !== null): ?>
+                <div class="legend-subtitle"><?= htmlspecialchars($lsItem['label'], ENT_QUOTES, 'UTF-8') ?></div>
+                <?php endif; ?>
+                <?php foreach ($lsItem['opts'] as $opt):
+                    $chk  = in_array($opt['value'], $ls['sel'], true) ? ' checked' : '';
+                ?>
+            <label><?= htmlspecialchars($opt['label'], ENT_QUOTES, 'UTF-8') ?><input type="checkbox" class="legend-cb" data-filter="<?= $lsFilter ?>" value="<?= htmlspecialchars($opt['value'], ENT_QUOTES, 'UTF-8') ?>"<?= $chk ?>></label><br>
+                <?php endforeach; ?>
             <?php endforeach; ?>
         </div>
         <?php endforeach; ?>
@@ -406,7 +438,7 @@ if (!empty($_SESSION['spot_error'])) {
                 </div>
 
                 <div class="col-12">
-                    <?php $featIdPrefix = 'create'; $featSelected = []; include __DIR__ . '/public/includes/spot_features_select.php'; ?>
+                    <?php $featIdPrefix = 'create'; $featSelected = []; $accessSelected = []; include __DIR__ . '/public/includes/spot_features_select.php'; ?>
                 </div>
 
                 <div class="col-12">

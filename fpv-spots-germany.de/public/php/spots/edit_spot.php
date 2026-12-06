@@ -38,7 +38,7 @@ if ($spotId <= 0) {
 }
 
 // Spot laden
-$stmt = $pdo->prepare("SELECT id, user_id, name, description, spot_type, difficulty, parking_info, copter_size, features, visibility FROM spots WHERE id = ?");
+$stmt = $pdo->prepare("SELECT id, user_id, name, description, spot_type, difficulty, parking_info, copter_size, features, access_permission, access_location, best_time, visibility FROM spots WHERE id = ?");
 $stmt->execute([$spotId]);
 $spot = $stmt->fetch();
 
@@ -206,7 +206,7 @@ $videoError = isset($_GET['video_error']);
                     </div>
 
                     <div class="mb-3">
-                        <?php $featIdPrefix = 'edit'; $featSelected = spot_features_split($spot['features'] ?? ''); include __DIR__ . '/../../includes/spot_features_select.php'; ?>
+                        <?php $featIdPrefix = 'edit'; $featSelected = spot_features_split($spot['features'] ?? ''); $accessSelected = $spot; include __DIR__ . '/../../includes/spot_features_select.php'; ?>
                     </div>
 
                     <div class="mb-3">

@@ -71,7 +71,8 @@ if ($method === 'GET') {
         $stmt = $pdo->prepare(
             "SELECT s.id, s.user_id, s.name, s.description,
                     s.latitude, s.longitude, s.spot_type, s.difficulty,
-                    s.copter_size, s.features, s.parking_info, s.visibility, s.created_at, u.username
+                    s.copter_size, s.features, s.access_permission, s.access_location, s.best_time,
+                    s.parking_info, s.visibility, s.created_at, u.username
              FROM spots s
              JOIN users u ON s.user_id = u.id
              WHERE s.user_id = ?
@@ -83,7 +84,8 @@ if ($method === 'GET') {
         $stmt = $pdo->prepare(
             "SELECT s.id, s.user_id, s.name, s.description,
                     s.latitude, s.longitude, s.spot_type, s.difficulty,
-                    s.copter_size, s.features, s.parking_info, s.visibility, s.created_at, u.username
+                    s.copter_size, s.features, s.access_permission, s.access_location, s.best_time,
+                    s.parking_info, s.visibility, s.created_at, u.username
              FROM spots s
              JOIN users u ON s.user_id = u.id
              WHERE " . $visSql . $bboxSql . "
@@ -185,7 +187,8 @@ if ($method === 'POST') {
         $stmt = $pdo->prepare(
             "SELECT s.id, s.user_id, s.name, s.description,
                     s.latitude, s.longitude, s.spot_type, s.difficulty,
-                    s.copter_size, s.features, s.parking_info, s.visibility, s.created_at, u.username
+                    s.copter_size, s.features, s.access_permission, s.access_location, s.best_time,
+                    s.parking_info, s.visibility, s.created_at, u.username
              FROM spots s
              JOIN users u ON s.user_id = u.id
              WHERE s.id = ?"

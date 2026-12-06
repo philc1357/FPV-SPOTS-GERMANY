@@ -3,6 +3,7 @@
 // =============================================================
 import { state } from '../state.js';
 import { filterMarkersByType } from '../layers/spots.js';
+import { FEATURE_GROUP_META } from '../spot_style.js';
 
 // Wird bei jedem einzelnen Checkbox-Klick ausgeloest. Mehrere schnell
 // hintereinander gesendete Requests koennen in unbestimmter Reihenfolge
@@ -30,9 +31,13 @@ function sendLegendToSession() {
     const hidden_types = values('.legend-cb[data-filter="type"]:not(:checked)');
     const diffs     = values('.legend-cb[data-filter="diff"]:checked');
     const sizes     = values('.legend-cb[data-filter="size"]:checked');
-    const feat_req  = values('.legend-cb[data-filter="feat-req"]:checked');
-    const feat_hide = values('.legend-cb[data-filter="feat-hide"]:checked');
-    const payload   = { hidden_types, diffs, sizes, feat_req, feat_hide };
+    // Merkmal-Gruppen (suited/onsite/warn) + Zugang ("feld:wert")
+    const feats = {};
+    for (const group of Object.keys(FEATURE_GROUP_META)) {
+        feats[group] = values(`.legend-cb[data-filter="feat-${group}"]:checked`);
+    }
+    const access_hide = values('.legend-cb[data-filter="access-hide"]:checked');
+    const payload   = { hidden_types, diffs, sizes, feats, access_hide };
     // Sichtbarkeit nur, wenn der Abschnitt existiert (eingeloggt) – sonst
     // bliebe beim Gast ein leeres Cookie stehen und blendete spaeter alles aus
     if (document.querySelector('.legend-cb[data-filter="vis"]')) {
@@ -62,7 +67,7 @@ export function closeLegend() {
     updateMoreHint();
 }
 
-// Zaehler an den eingeklappten Merkmal-Abschnitten ("Meiden 2")
+// Zaehler an den eingeklappten Merkmal-/Zugang-Abschnitten ("Vorsicht 2")
 function updateFeatureCounts() {
     document.querySelectorAll('[data-count-for]').forEach(el => {
         const n = document.querySelectorAll(`.legend-cb[data-filter="${el.dataset.countFor}"]:checked`).length;
