@@ -109,7 +109,9 @@ $csrfToken  = $_SESSION['csrf_token'];
                     Über die <strong>Sichtbarkeit</strong> legst du fest, wer den Spot sieht:
                     <em>Öffentlich</em> (alle Besucher), <em>Nur Mitglieder</em> (alle eingeloggten Nutzer)
                     oder <em>Nur ich</em> (nur du). Nicht öffentliche Spots tragen auf der Karte ein kleines
-                    Symbol am Marker. Im Discord angekündigt werden nur öffentliche Spots. Beachte:
+                    Symbol am Marker. Fotos gibt der Server nur an Besucher heraus, die den Spot auch sehen dürfen.
+                    Im Discord angekündigt werden öffentliche und Mitglieder-Spots (Mitglieder-Spots ohne Foto).
+                    Stellst du einen Spot auf <em>Nur ich</em>, löschen wir seine Discord-Nachricht. Beachte:
                     <em>Nur ich</em> ist kein verschlüsselter Speicher, Administratoren können auch diese
                     Spots einsehen.
                 </p>

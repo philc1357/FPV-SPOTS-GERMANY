@@ -62,11 +62,23 @@ UMAMI_IP_MODE=truncate
 DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/<id>/<token>
 ```
 
-`DISCORD_WEBHOOK_URL` kündigt jeden neuen **öffentlichen** Spot (Formular und
+`DISCORD_WEBHOOK_URL` kündigt neue **öffentliche** und **Mitglieder**-Spots (Formular und
 `POST /api/spots.php`) als Embed im Community-Discord an (`private/php/core/discord.php`).
-Mitglieder- und private Spots werden nie gepostet. Nach einem erfolgreichen Post steht
-`spots.discord_announced_at`; wird ein Spot später auf „Öffentlich“ gestellt, holt
-`discord_announce_if_due()` die Ankündigung einmalig nach. Der Versand ist "best
+Mitglieder-Spots kommen ohne Foto (der Bild-Torwächter gibt es Discord nicht heraus),
+dafür mit dem Feld „🔒 Nur für Mitglieder“. Private Spots („Nur ich“) werden nie gepostet.
+
+Gepostet wird mit `?wait=true`. Nach einem erfolgreichen Post stehen
+`spots.discord_announced_at` und `spots.discord_message_id`. Beim Bearbeiten (Formular und
+`PUT /api/spot.php`) gleicht `discord_sync_visibility()` ab:
+
+| Wechsel | Discord |
+|---|---|
+| → „Nur ich“ | Nachricht per `DELETE …/messages/<id>` löschen, beide Spalten leeren |
+| „Nur ich“ → Mitglieder/öffentlich | neu posten |
+| öffentlich ↔ Mitglieder | Nachricht bleibt |
+
+Ältere Ankündigungen ohne gespeicherte ID lassen sich nicht automatisch löschen; das
+`error_log` nennt dann den Spot, die Nachricht muss von Hand weg. Der Versand ist "best
 effort": Fehler landen nur im `error_log`. Links und Bilder nutzen `APP_BASE_URL`.
 
 `APP_BASE_URL` ist die eigene Origin ohne Pfad. Sie wird bewusst **nicht** aus
@@ -348,7 +360,7 @@ Das Schema (`database_raw.sql`, mit Daten `database_full.sql`) enthält folgende
 | Tabelle | Beschreibung |
 |---------|-------------|
 | `users` | Benutzerkonten (username, email, password_hash, bio, avatar (Dateiname), admin-Flag, private-Flag, last_seen, terms_accepted_at, session_version) |
-| `spots` | FPV-Spots mit Koordinaten, Typ, Schwierigkeit, Coptergröße, Merkmalen (`features`, SET), Parkinformationen, Sichtbarkeit (`visibility`: public/members/private), `discord_announced_at` und automatisch ermitteltem `bundesland` |
+| `spots` | FPV-Spots mit Koordinaten, Typ, Schwierigkeit, Coptergröße, Merkmalen (`features`, SET), Parkinformationen, Sichtbarkeit (`visibility`: public/members/private), `discord_announced_at`, `discord_message_id` und automatisch ermitteltem `bundesland` |
 | `comments` | Kommentare zu Spots |
 | `ratings` | Sternebewertungen (1 Bewertung pro Nutzer pro Spot) |
 | `spot_images` | Hochgeladene Bilder, verknüpft mit Spot und Nutzer |
@@ -862,6 +874,7 @@ Ohne Bestätigung könnte ein Angreifer mit erbeutetem Passwort erst die Adresse
 | Dateiname | Randomisiert: `bin2hex(random_bytes(16))` |
 | EXIF-Metadaten | Werden via GD beim Upload entfernt (`image_utils.php`) |
 | Upload-Rate | Max. 10 Bilder pro Auswahl, 50 Uploads pro Nutzer pro Stunde (Admins ohne Zähl-Limits) |
+| Auslieferung Spot-Fotos | Nie direkt durch Apache: `uploads/imgs/.htaccess` leitet Originale und `thumbs/` auf `api/spot_image.php` um. Der prüft `spot_can_view()` und antwortet sonst 404. Öffentliche Spots `public, max-age=86400` + ETag, sonst `private, no-store`. Der Service Worker cacht Uploads nicht |
 | Bilder pro Forenbeitrag | Hard-Cap: 4 Bilder |
 
 ### Eingabevalidierung
