@@ -24,6 +24,7 @@
     var valid = [];    // File-Objekte, die hochgeladen werden
     var skipped = [];  // {name, reason} – im Browser aussortiert
     var busy = false;
+    var gespeichert = 0; // erfolgreich gespeicherte Bilder (Reichweitenmessung)
 
     // ── Vorprüfung einer Datei ───────────────────────────────
     function checkFile(f) {
@@ -82,6 +83,12 @@
     }
 
     function finish() {
+        // Reichweitenmessung: der Klassik-Post meldet ueber ?ok=bild, der
+        // AJAX-Weg hier – einmal je Upload, nur wenn etwas gespeichert wurde.
+        // umami sendet mit keepalive, der Reload bricht das nicht ab.
+        if (gespeichert > 0 && typeof window.fpvTrack === 'function') {
+            window.fpvTrack('spot:bild', { anzahl: gespeichert });
+        }
         try {
             if (skipped.length) sessionStorage.setItem(STORE_KEY, JSON.stringify(skipped.slice(0, 50)));
         } catch (e) { /* ohne Storage fehlt nur der Zusatz-Hinweis */ }
@@ -121,6 +128,7 @@
                 .then(function (res) {
                     i++;
                     setProgress(i, total);
+                    if (res.ok) gespeichert += Number(res.saved) || 0;
                     if (!res.ok) {
                         // Harter Fehler (Sitzung, Login …): Rest nicht mehr versuchen
                         valid.slice(i - 1).forEach(function (rf) {

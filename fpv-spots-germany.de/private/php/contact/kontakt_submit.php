@@ -7,6 +7,7 @@ require_once __DIR__ . "/../core/session_init.php";
 require_once __DIR__ . "/../core/auth_check.php"; // Remember-Me, Session-Freshness, Admin-Status, ToS-Wall
 
 require_once __DIR__ . '/../core/db.php';
+require_once __DIR__ . '/../core/analytics.php';   // PRG-Marker fuer die Reichweitenmessung
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Location: /kontakt.php');
@@ -89,5 +90,5 @@ try {
     // E-Mail-Fehler soll den Nutzer nicht blockieren – Anfrage wurde bereits gespeichert
 }
 
-header('Location: /kontakt_erfolg.php');
+header('Location: ' . umami_prg_marker('/kontakt_erfolg.php', 'kontakt'));
 exit;

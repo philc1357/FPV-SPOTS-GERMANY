@@ -9,6 +9,7 @@
 //
 // Reihenfolge: erst alle registerOverlay(), dann einmal mountOverlays().
 // =============================================================
+import { track } from '../util.js';
 
 const STATE_KEY = 'fpv_map_overlays'; // sessionStorage: Namen der aktiven Overlays
 
@@ -60,6 +61,13 @@ export function mountOverlays(map) {
         try {
             sessionStorage.setItem(STATE_KEY, JSON.stringify(activeOverlayLabels(map)));
         } catch (_) {}
+    });
+
+    // Nur das Einschalten melden: interessant ist, welches Bundel
+    // ueberhaupt gebraucht wird. Das Ausschalten wuerde die Ereignisse
+    // nur verdoppeln (Monatskontingent).
+    map.on('overlayadd', (e) => {
+        track('karte:geozonen', { bundel: e.name });
     });
 
     return { control, box };

@@ -8,6 +8,7 @@ declare(strict_types=1);
     require_once __DIR__ . '/../core/login_devices.php';
     require_once __DIR__ . '/../core/rate_limit.php';
     require_once __DIR__ . '/../core/session_guard.php';
+    require_once __DIR__ . '/../core/analytics.php';   // PRG-Marker fuer die Reichweitenmessung
 
     // =========================================================
     // Redirect-Ziel + Fehler-Rückweg
@@ -206,7 +207,7 @@ declare(strict_types=1);
 
             $pdo->prepare("UPDATE users SET last_seen = NOW() WHERE id = ?")->execute([$userId]);
 
-            header('Location: ' . $redirect);
+            header('Location: ' . umami_prg_marker($redirect, 'login'));
             exit;
 
         } else {

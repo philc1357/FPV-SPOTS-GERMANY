@@ -206,13 +206,30 @@
     // Zuklappen löst also keinen weiteren Request aus.
     // Ist der Bereich schon offen (Anker #wetter, siehe spot_detail.js),
     // sofort laden – das toggle-Event kann vor diesem Skript gefeuert haben.
+    // Reichweitenmessung: einmal je Seitenaufruf melden, dass der
+    // Wetterbereich geoeffnet wurde; erneutes Auf-/Zuklappen zaehlt nicht.
+    // Beim Oeffnen per Anker (#wetter) laeuft dies vor analytics.js
+    // (defer) – dann bis DOMContentLoaded warten.
+    var wetterGemeldet = false;
+    function meldeWetter() {
+        if (wetterGemeldet) return;
+        wetterGemeldet = true;
+        var senden = function () {
+            if (typeof window.fpvTrack === 'function') {
+                window.fpvTrack('karte:wetter', { spot: Number(box.dataset.spotId) });
+            }
+        };
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', senden);
+        else senden();
+    }
+
     var details = document.getElementById('wetterDetails');
     if (!details) {
         laden();
     } else {
         details.addEventListener('toggle', function () {
-            if (details.open) laden();
+            if (details.open) { meldeWetter(); laden(); }
         });
-        if (details.open) laden();
+        if (details.open) { meldeWetter(); laden(); }
     }
 })();

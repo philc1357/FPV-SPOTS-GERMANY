@@ -2,6 +2,18 @@
 // Allgemeine Hilfsfunktionen der Karte (ES-Modul)
 // =============================================================
 
+// ---------------------------------------------------------------
+// Reichweitenmessung (Umami)
+//
+// window.fpvTrack kommt aus public/js/analytics.js und fehlt, wenn
+// nicht gemessen wird (Opt-out, DNT, Admin). Die Karte darf davon
+// nicht abhaengen. Gemeldet werden nur Kategorien und oeffentliche
+// Spot-IDs, nie Koordinaten oder Nutzerdaten.
+// ---------------------------------------------------------------
+export function track(name, data) {
+    if (typeof window.fpvTrack === 'function') window.fpvTrack(name, data);
+}
+
 /** XSS-Schutz: Text sicher in HTML einbetten (statt Rohwerte in innerHTML) */
 export function esc(str) {
     const d = document.createElement('div');

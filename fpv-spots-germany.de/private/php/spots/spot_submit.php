@@ -14,6 +14,7 @@ require_once __DIR__ . '/upload_helper.php';
 require_once __DIR__ . '/highlight_helper.php';
 require_once __DIR__ . '/../core/discord.php';
 require_once __DIR__ . '/../core/spot_types.php';
+require_once __DIR__ . '/../core/analytics.php';   // PRG-Marker fuer die Reichweitenmessung
 require_once __DIR__ . '/../core/spot_visibility.php';
 
 // Nur POST akzeptieren
@@ -330,5 +331,5 @@ if ($photoCount > 0) {
 discord_announce_if_due($pdo, $newSpotId);
 
 // Immer zur neuen Spot-Seite
-header('Location: /spot_detail.php?id=' . $newSpotId);
+header('Location: ' . umami_prg_marker('/spot_detail.php?id=' . $newSpotId, 'spot'));
 exit;

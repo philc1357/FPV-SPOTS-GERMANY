@@ -8,6 +8,7 @@ require_once __DIR__ . "/../core/auth_check.php"; // Remember-Me, Session-Freshn
 
 require_once __DIR__ . '/../core/db.php';
 require_once __DIR__ . '/../core/spot_visibility.php';
+require_once __DIR__ . '/../core/analytics.php';   // PRG-Marker fuer die Reichweitenmessung
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Location: /');
@@ -38,10 +39,12 @@ if (!spot_check_access($pdo, $spotId, (int)$_SESSION['user_id'], !empty($_SESSIO
     exit;
 }
 
+$erfolg = false;
 try {
     $stmt = $pdo->prepare("INSERT INTO comments (spot_id, user_id, body) VALUES (?, ?, ?)");
     $stmt->execute([$spotId, $userId, $body]);
     $commentId = (int)$pdo->lastInsertId();
+    $erfolg    = true;
 
     // In-App-Benachrichtigung an Spot-Owner (nicht an sich selbst)
     $ownerStmt = $pdo->prepare("SELECT user_id FROM spots WHERE id = ?");
@@ -57,5 +60,6 @@ try {
     error_log('comment_submit.php error: ' . $e->getMessage());
 }
 
-header("Location: /spot_detail.php?id=$spotId");
+$ziel = "/spot_detail.php?id=$spotId";
+header('Location: ' . ($erfolg ? umami_prg_marker($ziel, 'kommentar') : $ziel));
 exit;

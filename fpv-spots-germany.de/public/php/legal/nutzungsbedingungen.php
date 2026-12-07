@@ -39,6 +39,26 @@ $csrfToken  = $_SESSION['csrf_token'];
     ?>
     <article class="fsg-card fsg-card--prose">
 
+        <!-- Inhaltsverzeichnis: Sprungmarken zu allen Abschnitten -->
+        <nav aria-label="Inhaltsverzeichnis" class="mb-4">
+            <p class="fw-bold mb-2">Inhaltsverzeichnis</p>
+            <ol class="ps-3">
+                <li><a href="#zweck">Zweck der Plattform</a></li>
+                <li><a href="#eigenverantwortung">Eigenverantwortung der Nutzer</a></li>
+                <li><a href="#haftung-inhalte">Haftungsausschluss für Inhalte</a></li>
+                <li>
+                    <a href="#verhaltensregeln">Verhaltensregeln für Spot-Einreicher</a>
+                    <ol type="a" class="ps-3">
+                        <li value="2"><a href="#forum-regeln">Verhaltensregeln im Forum</a></li>
+                    </ol>
+                </li>
+                <li><a href="#oeffentliche-inhalte">Öffentliche Sichtbarkeit von Beiträgen</a></li>
+                <li><a href="#open-source">Open Source</a></li>
+                <li><a href="#haftung-links">Haftung für externe Links</a></li>
+                <li><a href="#aenderungen">Änderungsvorbehalt</a></li>
+            </ol>
+        </nav>
+
         <section aria-labelledby="zweck" class="mb-4">
             <h2 id="zweck" class="h5">1. Zweck der Plattform</h2>
             <p>

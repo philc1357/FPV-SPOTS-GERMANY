@@ -3,6 +3,7 @@
 // Genauigkeitskreis und Fehlerhinweise (ES-Modul)
 // =============================================================
 import { state } from '../state.js';
+import { track } from '../util.js';
 
 const LOCATION_KEY = 'location_consent';
 const LOCATION_COOKIE_DAYS = 365;
@@ -202,11 +203,13 @@ export function initLocationRequest() {
     document.getElementById('locationAllowBtn').addEventListener('click', () => {
         setLocationCookie('granted');
         modal.hide();
+        track('karte:standort', { entscheidung: 'erlaubt' });
         startLocating(true);
     });
     document.getElementById('locationDenyBtn').addEventListener('click', () => {
         setLocationCookie('denied');
         modal.hide();
+        track('karte:standort', { entscheidung: 'abgelehnt' });
     });
 
     // Ein einziger Button-Listener für alle Zustände

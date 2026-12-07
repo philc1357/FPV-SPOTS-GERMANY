@@ -1242,7 +1242,13 @@ if ($a3Hint !== null && ($a3Hint['paragraf'] ?? '') !== '') {
 
 <?php include $_SERVER['DOCUMENT_ROOT'] . '/public/includes/foot_assets.php'; ?>
 
-<script src="<?= asset('/public/js/pages/spot_detail.js') ?>"></script>
+<!-- Reichweitenmessung: Kategorien + oeffentliche Spot-ID fuer spot:detail
+     (ansicht 'seite'), ausgewertet in spot_detail.js – nie Koordinaten/Nutzerdaten -->
+<script src="<?= asset('/public/js/pages/spot_detail.js') ?>"
+        data-track-spot="<?= (int)$spotId ?>"
+        data-track-typ="<?= $e($spot['spot_type']) ?>"
+        data-track-schwierigkeit="<?= $e($spot['difficulty']) ?>"
+        data-track-groesse="<?= $e($spot['copter_size'] !== '' ? $spot['copter_size'] : 'unbekannt') ?>"></script>
 
 <!-- ============================================================
      Mehrfach-Foto-Upload

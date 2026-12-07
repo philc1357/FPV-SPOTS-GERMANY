@@ -193,3 +193,28 @@ UiActions.register('toggle-edit-comment', (btn) => toggleEditComment(Number(btn.
         if (link) oeffneBereich(link.getAttribute('href'));
     });
 })();
+
+// =============================================================
+// Reichweitenmessung: Aufruf der Detailseite
+//
+// Gegenstueck zu track('spot:detail') im Karten-Offcanvas
+// (public/js/map/features/spot_panel.js); "ansicht" trennt beide
+// Wege im Bericht. Die Werte stehen als data-* am <script>-Tag.
+// analytics.js laedt mit defer und ist hier noch nicht gelaufen –
+// deshalb erst nach DOMContentLoaded melden.
+// =============================================================
+(function () {
+    var tag = document.currentScript;
+    if (!tag || !tag.dataset.trackSpot) return;
+    var d = tag.dataset;
+    document.addEventListener('DOMContentLoaded', function () {
+        if (typeof window.fpvTrack !== 'function') return;
+        window.fpvTrack('spot:detail', {
+            spot:          Number(d.trackSpot),
+            typ:           d.trackTyp,
+            schwierigkeit: d.trackSchwierigkeit,
+            groesse:       d.trackGroesse || 'unbekannt',
+            ansicht:       'seite'
+        });
+    });
+})();

@@ -8,6 +8,7 @@ require_once __DIR__ . "/../core/auth_check.php"; // Remember-Me, Session-Freshn
 
 require_once __DIR__ . '/../core/db.php';
 require_once __DIR__ . '/../core/spot_visibility.php';
+require_once __DIR__ . '/../core/analytics.php';   // PRG-Marker fuer die Reichweitenmessung
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Location: /');
@@ -38,6 +39,7 @@ if (!spot_check_access($pdo, $spotId, (int)$_SESSION['user_id'], !empty($_SESSIO
     exit;
 }
 
+$erfolg = false;
 try {
     // Vorab prüfen ob bereits eine Bewertung existiert (nur dann benachrichtigen wenn neu)
     $existsStmt = $pdo->prepare("SELECT id FROM ratings WHERE spot_id = ? AND user_id = ?");
@@ -50,6 +52,7 @@ try {
          ON DUPLICATE KEY UPDATE stars = VALUES(stars)"
     );
     $stmt->execute([$spotId, $userId, $stars]);
+    $erfolg = true;
 
     if ($isNewRating) {
         $ratingId = (int)$pdo->lastInsertId();
@@ -68,5 +71,6 @@ try {
     error_log('rate_submit.php error: ' . $e->getMessage());
 }
 
-header("Location: /spot_detail.php?id=$spotId");
+$ziel = "/spot_detail.php?id=$spotId";
+header('Location: ' . ($erfolg ? umami_prg_marker($ziel, 'bewertung') : $ziel));
 exit;

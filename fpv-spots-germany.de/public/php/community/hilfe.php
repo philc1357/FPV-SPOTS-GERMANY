@@ -39,6 +39,21 @@ $csrfToken  = $_SESSION['csrf_token'];
         ?>
         <article class="fsg-card fsg-card--prose">
 
+            <!-- Inhaltsverzeichnis: Sprungmarken zu allen Abschnitten -->
+            <nav aria-label="Inhaltsverzeichnis" class="mb-4">
+                <p class="fw-bold mb-2">Inhaltsverzeichnis</p>
+                <ol class="ps-3">
+                    <li><a href="#karte">Die Karte</a></li>
+                    <li><a href="#spot-detail">Die Spot-Seite</a></li>
+                    <li><a href="#spot-eintragen">Eigenen Spot eintragen</a></li>
+                    <li><a href="#konto">Konto &amp; Dashboard</a></li>
+                    <li><a href="#nachrichten">Nachrichten &amp; Benachrichtigungen</a></li>
+                    <li><a href="#community">Community</a></li>
+                    <li><a href="#app">Als App installieren</a></li>
+                    <li><a href="#verantwortung">Wichtig: deine Verantwortung</a></li>
+                </ol>
+            </nav>
+
             <!-- ============ Karte & Filter ============ -->
             <section aria-labelledby="karte" class="mb-4">
                 <h2 id="karte" class="h5"><i class="bi bi-map-fill me-1"></i> Die Karte</h2>

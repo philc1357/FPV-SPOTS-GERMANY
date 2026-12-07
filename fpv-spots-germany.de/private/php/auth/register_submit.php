@@ -7,6 +7,7 @@ require_once __DIR__ . '/../core/password_blacklist.php';
 require_once __DIR__ . '/../core/redirect.php';
 require_once __DIR__ . '/../core/rate_limit.php';
 require_once __DIR__ . '/../core/username_rules.php';
+require_once __DIR__ . '/../core/analytics.php';   // PRG-Marker fuer die Reichweitenmessung
 
 function register_flash_redirect(string $type, string $msg, string $redirect, bool $reopen): void {
     $_SESSION['register_flash'] = ['type' => $type, 'msg' => $msg];
@@ -21,7 +22,7 @@ function register_flash_redirect(string $type, string $msg, string $redirect, bo
 
 function register_success_redirect(string $msg): void {
     $_SESSION['login_flash'] = ['type' => 'success', 'msg' => $msg];
-    header('Location: /?showLogin=1');
+    header('Location: ' . umami_prg_marker('/?showLogin=1', 'registrierung'));
     exit;
 }
 

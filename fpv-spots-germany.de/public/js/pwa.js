@@ -98,6 +98,8 @@
     });
 
     window.addEventListener('appinstalled', function () {
+        // Reichweitenmessung; fpvTrack fehlt, wenn nicht gemessen wird
+        if (typeof window.fpvTrack === 'function') window.fpvTrack('pwa:installiert');
         hideInstallBanner();
         deferredPrompt = null;
     });

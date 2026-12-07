@@ -1,13 +1,13 @@
 // =============================================================
 // FPV Spots Germany – Service Worker
 // =============================================================
-const CACHE_VERSION = 'v85';
+const CACHE_VERSION = 'v86';
 
 // Muss mit ASSET_VERSION in private/php/core/assets.php uebereinstimmen:
 // die Seiten fordern CSS/JS als /pfad.css?v=N an, und caches.match()
 // vergleicht die Query mit. Ohne den Parameter liefe der Pre-Cache ins
 // Leere und offline fehlten genau diese Dateien.
-const ASSET_VERSION = '85';
+const ASSET_VERSION = '86';
 const v = (path) => path + '?v=' + ASSET_VERSION;
 const STATIC_CACHE  = 'fpv-static-' + CACHE_VERSION;
 const TILES_CACHE   = 'fpv-tiles-'  + CACHE_VERSION;
@@ -70,6 +70,9 @@ const STATIC_ASSETS = [
     '/public/js/map/features/a3_circle.js',
     '/public/js/map/features/spot_panel.js',
     v('/public/js/pwa.js'),
+    // Reichweitenmessung (Umami): Tracker + Ereignis-Wrapper, gepinnt auf eigener Domain
+    v('/public/js/umami.js'),
+    v('/public/js/analytics.js'),
     // Seit der CSP-Haertung ausgelagerte Skripte der Startseite
     v('/public/js/ui_actions.js'),
     v('/public/js/stale_cache_banner.js'),

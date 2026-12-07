@@ -4,6 +4,7 @@
 import { state } from '../state.js';
 import { filterMarkersByType } from '../layers/spots.js';
 import { FEATURE_GROUP_META } from '../spot_style.js';
+import { track } from '../util.js';
 
 // Wird bei jedem einzelnen Checkbox-Klick ausgeloest. Mehrere schnell
 // hintereinander gesendete Requests koennen in unbestimmter Reihenfolge
@@ -49,6 +50,25 @@ function sendLegendToSession() {
         body: JSON.stringify(payload),
         keepalive: true,
     }).catch(() => {});
+}
+
+// ---------------------------------------------------------------
+// Reichweitenmessung: Filter
+//
+// Beim Durchklicken der Legende kommen viele Aenderungen kurz
+// hintereinander. Ein Ereignis pro Haken wuerde das Monatskontingent
+// belasten und nur Zwischenstaende messen – deshalb erst melden, wenn
+// eine Sekunde lang nichts mehr passiert ist. Nur Anzahlen, keine Werte.
+// ---------------------------------------------------------------
+let _filterTrackTimer = null;
+
+function trackFilterChange() {
+    clearTimeout(_filterTrackTimer);
+    _filterTrackTimer = setTimeout(() => {
+        const zahl = (dim) =>
+            document.querySelectorAll(`.legend-cb[data-filter="${dim}"]:checked`).length;
+        track('karte:filter', { typen: zahl('type'), schwierigkeit: zahl('diff'), groessen: zahl('size') });
+    }, 1000);
 }
 
 // ---------------------------------------------------------------
@@ -120,6 +140,7 @@ export function initLegend() {
             filterMarkersByType();
             updateFeatureCounts();
             saveLegendToSession();
+            trackFilterChange();
         });
     });
 

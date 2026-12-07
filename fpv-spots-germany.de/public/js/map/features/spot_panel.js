@@ -2,7 +2,7 @@
 // Spot-Detail-Offcanvas (ES-Modul)
 // =============================================================
 import { config, state } from '../state.js';
-import { esc, escNl2br, thumbSrc, getOrCreateOffcanvas } from '../util.js';
+import { esc, escNl2br, thumbSrc, getOrCreateOffcanvas, track } from '../util.js';
 import { TYPE_COLORS, TYPE_TEXT_COLORS, FEATURE_GROUPS, FEATURE_GROUP_META, ACCESS_META, VISIBILITY_META, splitFeatures } from '../spot_style.js';
 import { showA3Circle, clearA3Circle } from './a3_circle.js';
 
@@ -84,6 +84,16 @@ function traitRow(emoji, title, tags) {
 
 export async function openSpotDetail(spot) {
     state.activeSpot = spot;
+
+    // Reichweitenmessung: Kategorien und oeffentliche Spot-ID, bewusst
+    // ohne Koordinaten (siehe Datenschutzerklaerung 16e)
+    track('spot:detail', {
+        spot:          spot.id,
+        typ:           spot.spot_type,
+        schwierigkeit: spot.difficulty,
+        groesse:       spot.copter_size || 'unbekannt',
+        ansicht:       'karte',
+    });
 
     // Schwierigkeits-Farbe für Badge
     const diffColor = {

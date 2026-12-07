@@ -34,7 +34,13 @@ function upload_respond(bool $isAjax, int $spotId, array $payload, int $status =
         echo json_encode($payload, JSON_UNESCAPED_UNICODE);
         exit;
     }
-    header($spotId > 0 ? "Location: /spot_detail.php?id=$spotId" : 'Location: /');
+    if ($spotId <= 0) {
+        header('Location: /');
+        exit;
+    }
+    // PRG-Marker nur, wenn wirklich mindestens ein Bild gespeichert wurde
+    $ziel = "/spot_detail.php?id=$spotId";
+    header('Location: ' . (!empty($payload['ok']) && ($payload['saved'] ?? 0) > 0 ? umami_prg_marker($ziel, 'bild') : $ziel));
     exit;
 }
 

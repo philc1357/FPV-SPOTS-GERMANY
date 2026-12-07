@@ -6,6 +6,7 @@
 // in BASE_LAYER_ICONS.
 // =============================================================
 import { config } from './state.js';
+import { track } from './util.js';
 
 const MAX_ZOOM  = config.mapMaxZoom;
 const LAYER_KEY = 'fpv_map_layer'; // sessionStorage: zuletzt gewaehlte Basiskarte
@@ -63,6 +64,7 @@ export function initBaseLayers(map) {
         map.addLayer(baseLayers[name]);
         activeName = name;
         try { sessionStorage.setItem(LAYER_KEY, name); } catch (_) { /* sessionStorage nicht verfügbar – ignorieren */ }
+        track('karte:layer', { layer: name });
         switchBox.querySelectorAll('.layer-switch-btn').forEach((btn) => {
             const isActive = btn.title === name;
             btn.classList.toggle('active', isActive);

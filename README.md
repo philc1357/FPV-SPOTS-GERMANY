@@ -690,11 +690,13 @@ Gründe – dieselben wie beim DIPUL-Kachelproxy:
 
 | Datei | Zweck |
 |---|---|
+| `public/includes/head_assets.php` | Bindet die Tags ein (`umami_script_tag()`, `umami_event_tag()`) – fehlt dieser Block, zählt Umami 0 Besucher |
 | `private/php/core/analytics.php` | Konfiguration, Abschaltlogik, Script-Tags, PRG-Marker |
 | `public/php/api/umami_send.php` | Sammel-Proxy mit Missbrauchsschutz |
 | `public/js/umami.js` | Gepinnte Kopie des Trackers (nicht selbst bearbeiten) |
 | `public/js/analytics.js` | Ereignis-Wrapper `window.fpvTrack`, PRG-Marker, Offline-Erkennung |
-| `private/php/legal/analytics_optout.php` | Setzt bzw. löscht das Opt-out-Cookie |
+| `private/php/legal/analytics_optout.php` | Setzt bzw. löscht das Opt-out-Cookie (Formular: Datenschutz 16e) |
+| `public/js/map/util.js` | `track()` für die Karten-Module (ruft `window.fpvTrack`) |
 | `private/php/maintenance/update_umami_script.php` | Holt eine neue Version des Trackers |
 
 ### Abschaltgründe

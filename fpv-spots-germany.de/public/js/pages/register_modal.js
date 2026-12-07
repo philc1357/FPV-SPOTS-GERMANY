@@ -18,4 +18,15 @@
             window.history.replaceState({}, '', url);
         });
     }
+
+    // ── Reichweitenmessung ──────────────────────────────────
+    // Meldet das Oeffnen des Modals (Anfang des Registrierungs-
+    // Trichters, Ende: PRG-Marker ?ok=registrierung). Das Skript
+    // laeuft synchron nach dem Modal-HTML, das Element existiert.
+    var modalEl = document.getElementById('registerModal');
+    if (modalEl) {
+        modalEl.addEventListener('show.bs.modal', function () {
+            if (typeof window.fpvTrack === 'function') window.fpvTrack('konto:registrierung_start');
+        });
+    }
 })();
