@@ -14,6 +14,7 @@ require_once __DIR__ . "/../../../private/php/core/auth_check.php"; // Remember-
 
 // Datenbankverbindung (von public/php/api/ → 3 Ebenen hoch → ressources/ → private/php/)
 require_once __DIR__ . '/../../../private/php/core/db.php';
+require_once __DIR__ . '/../../../private/php/core/geozones.php';
 require_once __DIR__ . '/../../../private/php/core/bundesland.php';
 require_once __DIR__ . '/../../../private/php/core/discord.php';
 require_once __DIR__ . '/../../../private/php/core/spot_types.php';
@@ -179,9 +180,21 @@ if ($method === 'POST') {
 
         $spotId = (int)$pdo->lastInsertId();
 
-        // Bundesland synchron ermitteln (Nominatim, 3 s Timeout). Bei
-        // einem Ausfall bleibt bundesland_checked_at NULL -> /wartung.php
-        refresh_spot_bundesland($pdo, $spotId, $lat, $lng, 3);
+        // -------------------------------------------------------------
+        // DIPUL-Zonencheck und Bundesland fuer den neuen Spot
+        //
+        // Derselbe Block wie in private/php/spots/spot_submit.php: dieser
+        // Endpunkt ist der zweite Weg, auf dem ein Spot entsteht, und
+        // muss dieselben Daten erzeugen. Sonst haetten ueber die API
+        // angelegte Spots dauerhaft keine Zonen bzw. kein Bundesland.
+        // Faellt ein Dienst aus, bleibt der jeweilige Zeitstempel NULL:
+        // Zonen holt maintenance/refresh_spot_zones.php (Cron) nach,
+        // das Bundesland /wartung.php. Beide fangen ihre Fehler selbst ab.
+        // -------------------------------------------------------------
+        if ($spotId > 0) {
+            refresh_spot_zones($pdo, $spotId, $lat, $lng);
+            refresh_spot_bundesland($pdo, $spotId, $lat, $lng, 3);
+        }
 
         // Neu angelegten Spot mit Username zurückgeben
         $stmt = $pdo->prepare(
