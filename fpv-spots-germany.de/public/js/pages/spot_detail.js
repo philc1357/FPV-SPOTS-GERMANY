@@ -34,9 +34,46 @@ function copyWithFeedback(btn, text) {
         fallbackCopy(text); done();
     }
 }
-// Spot-Link in Zwischenablage kopieren (ohne #-Anker)
+// ---------------------------------------------------------------
+// Spot teilen (Web Share API / Dropdown-Fallback)
+//
+// Auf Touch-Geräten mit Web Share API öffnet der Teilen-Knopf das
+// native Teilen-Menü des Systems (WhatsApp, Signal, Telegram …).
+// Dafür wird data-bs-toggle entfernt, damit Bootstrap das Dropdown
+// nicht zusätzlich öffnet. Am Desktop bleibt das Dropdown mit
+// "WhatsApp" und "Link kopieren" (dort zeigt navigator.share nur
+// das wenig hilfreiche Teilen-Fenster des Betriebssystems).
+// ---------------------------------------------------------------
+const shareSpotBtn = document.getElementById('shareSpotBtn');
+const useNativeShare = !!(shareSpotBtn && navigator.share
+    && window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+if (useNativeShare) {
+    shareSpotBtn.removeAttribute('data-bs-toggle');
+    shareSpotBtn.removeAttribute('aria-expanded');
+}
+
+function shareSpot(btn) {
+    if (!useNativeShare) return;   // Dropdown übernimmt Bootstrap
+    const url = btn.dataset.shareUrl;
+    navigator.share({ title: btn.dataset.shareTitle, text: btn.dataset.shareText, url: url })
+        .then(() => {
+            if (window.umami && typeof window.umami.track === 'function') {
+                window.umami.track('spot-teilen', { kanal: 'nativ' });
+            }
+        })
+        .catch((err) => {
+            // Abbruch durch den Nutzer ist kein Fehler
+            if (err && err.name === 'AbortError') return;
+            copyWithFeedback(btn, url);
+        });
+}
+
+// Spot-Link in Zwischenablage kopieren – Häkchen am Teilen-Icon,
+// weil sich das Dropdown nach dem Klick schließt
 function copySpotLink(btn) {
-    copyWithFeedback(btn, window.location.href.split('#')[0]);
+    const target = shareSpotBtn || btn;
+    const url = (shareSpotBtn && shareSpotBtn.dataset.shareUrl) || window.location.href.split('#')[0];
+    copyWithFeedback(target, url);
 }
 // Spot-Koordinaten in Zwischenablage kopieren
 function copySpotCoords(btn) {
@@ -160,6 +197,7 @@ if (starRating) {
 }
 
 // Buttons im Template (data-action statt onclick)
+UiActions.register('share-spot',          (btn) => shareSpot(btn));
 UiActions.register('copy-spot-link',      (btn) => copySpotLink(btn));
 UiActions.register('copy-spot-coords',    (btn) => copySpotCoords(btn));
 UiActions.register('toggle-edit-parking', () => toggleEditParking());

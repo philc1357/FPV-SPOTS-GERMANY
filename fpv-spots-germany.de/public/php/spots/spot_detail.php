@@ -300,6 +300,28 @@ foreach ($spotZones as $z) {
 if ($a3Hint !== null && ($a3Hint['paragraf'] ?? '') !== '') {
     $legalRefs[$a3Hint['label'] . ': ' . $a3Hint['paragraf']] = true;
 }
+
+// =============================================================
+// Teilen (WhatsApp / natives Teilen-Menü) und Link-Vorschau
+//
+// $shareUrl ist zugleich die Canonical-URL. Der WhatsApp-Link wird
+// serverseitig gebaut, damit er auch ohne JS funktioniert.
+// og:image zeigt nur bei öffentlichen Spots ein Spotfoto (Titelbild
+// als Thumbnail, max. 600 px), sonst das Logo – private Fotos sollen
+// nicht über Link-Vorschauen nach außen gelangen.
+// =============================================================
+$siteOrigin  = 'https://fpv-spots-germany.de';
+$shareUrl    = $siteOrigin . '/spot_detail.php?id=' . $spotId;
+$shareText   = 'Schau dir diesen FPV-Spot an: ' . $spot['name'];
+$whatsappUrl = 'https://wa.me/?text=' . rawurlencode($shareText . "\n" . $shareUrl);
+
+if ($spotIsPublic && !empty($heroImages)) {
+    $ogImage    = $siteOrigin . thumb_url('/public/uploads/imgs/' . basename((string)$heroImages[0]['filename']));
+    $ogImageAlt = 'Foto von ' . $spot['name'];
+} else {
+    $ogImage    = $siteOrigin . '/public/imgs/icons/icon-512.png';
+    $ogImageAlt = 'FPV Spots Germany';
+}
 ?>
 <!DOCTYPE html>
 <html lang="de">
@@ -319,7 +341,10 @@ if ($a3Hint !== null && ($a3Hint['paragraf'] ?? '') !== '') {
 <?php endif; ?>
     <meta property="og:type" content="article">
     <meta property="og:locale" content="de_DE">
-    <link rel="canonical" href="https://fpv-spots-germany.de/spot_detail.php?id=<?= $spotId ?>">
+    <meta property="og:url" content="<?= $e($shareUrl) ?>">
+    <meta property="og:image" content="<?= $e($ogImage) ?>">
+    <meta property="og:image:alt" content="<?= $e($ogImageAlt) ?>">
+    <link rel="canonical" href="<?= $e($shareUrl) ?>">
     <?php include $_SERVER['DOCUMENT_ROOT'] . '/public/includes/head_assets.php'; ?>
     <link rel="stylesheet" href="<?= asset('/public/css/spot_detail.css') ?>">
 </head>
@@ -422,10 +447,32 @@ if ($a3Hint !== null && ($a3Hint['paragraf'] ?? '') !== '') {
                     </button>
                 <?php endif; ?>
 
-                <button type="button" class="fsg-btn fsg-icon-btn" data-action="copy-spot-link"
-                        title="Link kopieren" aria-label="Link zum Spot kopieren">
-                    <i class="bi bi-share" aria-hidden="true"></i>
-                </button>
+                <!-- Teilen: auf Touch-Geräten natives Teilen-Menü (spot_detail.js), sonst dieses Dropdown -->
+                <div class="dropdown">
+                    <button type="button" class="fsg-btn fsg-icon-btn" id="shareSpotBtn"
+                            data-action="share-spot" data-bs-toggle="dropdown" aria-expanded="false"
+                            data-share-url="<?= $e($shareUrl) ?>"
+                            data-share-title="<?= $e($spot['name']) ?>"
+                            data-share-text="<?= $e($shareText) ?>"
+                            title="Teilen" aria-label="Spot teilen">
+                        <i class="bi bi-share" aria-hidden="true"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end dropdown-menu-dark fsg-menu">
+                        <li>
+                            <a class="dropdown-item" href="<?= $e($whatsappUrl) ?>"
+                               target="_blank" rel="noopener noreferrer"
+                               data-umami-event="spot-teilen" data-umami-event-kanal="whatsapp">
+                                <i class="bi bi-whatsapp me-2" aria-hidden="true"></i>WhatsApp
+                            </a>
+                        </li>
+                        <li>
+                            <button type="button" class="dropdown-item" data-action="copy-spot-link"
+                                    data-umami-event="spot-teilen" data-umami-event-kanal="link">
+                                <i class="bi bi-link-45deg me-2" aria-hidden="true"></i>Link kopieren
+                            </button>
+                        </li>
+                    </ul>
+                </div>
 
                 <div class="dropdown">
                     <button class="fsg-btn fsg-icon-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false"
