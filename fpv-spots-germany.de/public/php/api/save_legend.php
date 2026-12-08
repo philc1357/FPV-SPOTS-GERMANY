@@ -23,7 +23,7 @@ if (!is_array($input) || !isset($input['hidden_types']) || !isset($input['diffs'
 }
 
 $allowedTypes = spot_type_names();
-$allowedDiffs = ['Anfänger', 'Mittel', 'Fortgeschritten', 'Profi'];
+$allowedDiffs = ['Leicht', 'Mittel', 'Schwer', 'Extrem'];
 $allowedSizes = ['Tinywhoop', '2-3 Zoll', '3-5 Zoll', '5+ Zoll'];
 
 $hiddenTypes = array_values(array_intersect((array)$input['hidden_types'], $allowedTypes));

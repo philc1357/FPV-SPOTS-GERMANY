@@ -176,10 +176,10 @@ $memberSince     = date('m.Y', strtotime($profile['created_at']));
                     <div class="list-group list-group-flush">
                         <?php
                         $diffBadgeClass = [
-                            'Anfänger'        => 'text-bg-success',
+                            'Leicht'          => 'text-bg-success',
                             'Mittel'          => 'text-bg-warning',
-                            'Fortgeschritten' => 'text-bg-danger',
-                            'Profi'           => 'text-bg-dark',
+                            'Schwer'          => 'text-bg-danger',
+                            'Extrem'          => 'text-bg-dark',
                         ];
                         foreach ($userSpots as $spot):
                             $createdDate = date('d.m.Y', strtotime($spot['created_at']));

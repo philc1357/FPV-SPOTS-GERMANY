@@ -168,7 +168,7 @@ $videoError = isset($_GET['video_error']);
                             <label for="editDiff" class="form-label small fw-semibold">Schwierigkeit *</label>
                             <select id="editDiff" name="difficulty"
                                     class="form-select" required>
-                                <?php foreach (['Anfänger','Mittel','Fortgeschritten','Profi'] as $d): ?>
+                                <?php foreach (['Leicht','Mittel','Schwer','Extrem'] as $d): ?>
                                     <option value="<?= $d ?>" <?= $spot['difficulty'] === $d ? 'selected' : '' ?>><?= $d ?></option>
                                 <?php endforeach; ?>
                             </select>

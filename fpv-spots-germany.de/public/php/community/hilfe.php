@@ -61,7 +61,7 @@ $csrfToken  = $_SESSION['csrf_token'];
                     Die <a href="/">Startseite</a> ist eine Vollbild-Karte mit allen
                     eingetragenen Spots. Jeder Marker steht für einen Spot: Die <strong>Farbe</strong>
                     zeigt den Spot-Typ (Bando, Bauwerk, Steinbruch/Tagebau, Feld, Park &amp; Spielplatz, Wald, Windpark, Berge &amp; Aussicht, Sonstige), der farbige
-                    <strong>Ring</strong> die Schwierigkeit (Anfänger, Mittel, Fortgeschritten, Profi).
+                    <strong>Ring</strong> die Schwierigkeit (Leicht, Mittel, Schwer, Extrem).
                 </p>
                 <ul>
                     <li><strong>Kartenansicht wechseln:</strong> Unten links kannst du zwischen

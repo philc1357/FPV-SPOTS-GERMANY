@@ -71,7 +71,7 @@ $spotOwnerId = (int)$row['user_id'];
 
 // Validierung
 $allowedTypes = spot_type_names();
-$allowedDiff  = ['Anfänger', 'Mittel', 'Fortgeschritten', 'Profi'];
+$allowedDiff  = ['Leicht', 'Mittel', 'Schwer', 'Extrem'];
 
 if (empty($name) || strlen($name) > 100) {
     header("Location: /edit_spot.php?id=$spotId");

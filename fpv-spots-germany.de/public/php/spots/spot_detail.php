@@ -239,8 +239,8 @@ if ($isLoggedIn) {
 }
 
 $diffColors = [
-    'Anfänger' => 'success', 'Mittel' => 'warning',
-    'Fortgeschritten' => 'danger', 'Profi' => 'dark',
+    'Leicht' => 'success', 'Mittel' => 'warning',
+    'Schwer' => 'danger', 'Extrem' => 'dark',
 ];
 
 $typeColor     = spot_type_color($spot['spot_type']);

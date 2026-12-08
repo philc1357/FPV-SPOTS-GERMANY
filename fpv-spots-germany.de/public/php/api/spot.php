@@ -135,7 +135,7 @@ if ($method === 'POST') {
         $visibility  = post_str('visibility');
 
         $allowedTypes = spot_type_names();
-        $allowedDiff  = ['Anfänger', 'Mittel', 'Fortgeschritten', 'Profi'];
+        $allowedDiff  = ['Leicht', 'Mittel', 'Schwer', 'Extrem'];
 
         if (empty($name) || strlen($name) > 100) {
             http_response_code(400);

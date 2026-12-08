@@ -248,6 +248,26 @@ function legend_cookie_list(string $name, array $allowed): array
 }
 
 /**
+ * Gewaehlte Schwierigkeiten der Legende. Nicht gesetzt -> alle.
+ * Uebersetzt die Namen von vor der Umbenennung (12/2026), damit
+ * gespeicherte Filter erhalten bleiben.
+ * @param string[] $all
+ * @return string[]
+ */
+function legend_diffs_selected(array $all): array
+{
+    $raw = $_COOKIE['legend_diffs'] ?? null;
+    if (!is_string($raw)) {
+        return $all;
+    }
+    $renamed = ['Anfänger' => 'Leicht', 'Fortgeschritten' => 'Schwer', 'Profi' => 'Extrem'];
+    return array_values(array_intersect($all, array_map(
+        static fn (string $d): string => $renamed[$d] ?? $d,
+        explode(',', $raw)
+    )));
+}
+
+/**
  * JSON fuer das Frontend – fuer ein Attribut noch escapen:
  * {"types": {typ: {color, text}}, "features": {merkmal: gruppe},
  *  "groups": {gruppe: {title, emoji, ...}},

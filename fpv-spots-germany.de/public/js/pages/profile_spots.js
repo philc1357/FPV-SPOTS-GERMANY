@@ -19,10 +19,10 @@
         Object.entries(SPOT_META.types || {}).map(([t, v]) => [t, v.text])
     );
     const DIFF_COLORS = {
-        'Anfänger':        '#54846c',
+        'Leicht':          '#54846c',
         'Mittel':          '#fcc03c',
-        'Fortgeschritten': '#d83c48',
-        'Profi':           '#242430',
+        'Schwer':          '#d83c48',
+        'Extrem':          '#242430',
     };
 
     // Sichtbarkeit: Eck-Badge wie auf der Hauptkarte (spot_style.js)
@@ -79,10 +79,10 @@
 
     async function openSpotDetail(spot) {
         const diffColor = {
-            'Anfänger':        'success',
+            'Leicht':          'success',
             'Mittel':          'warning',
-            'Fortgeschritten': 'danger',
-            'Profi':           'dark',
+            'Schwer':          'danger',
+            'Extrem':          'dark',
         }[spot.difficulty] ?? 'secondary';
 
         const date = new Date(spot.created_at).toLocaleDateString('de-DE', {

@@ -23,7 +23,7 @@ $csrfToken  = $_SESSION['csrf_token'];
 // Kategorien als Negativliste (legend_types_hidden): neue Kategorien sind
 // damit automatisch sichtbar. Das alte legend_types wird ignoriert.
 $allTypes = spot_type_names();
-$allDiffs = ['Anfänger', 'Mittel', 'Fortgeschritten', 'Profi'];
+$allDiffs = ['Leicht', 'Mittel', 'Schwer', 'Extrem'];
 $allSizes = ['Tinywhoop', '2-3 Zoll', '3-5 Zoll', '5+ Zoll'];
 $legendTypes = array_diff($allTypes, legend_cookie_list('legend_types_hidden', $allTypes));
 // Merkmale + Zugang: Default leer = kein Filter
@@ -32,9 +32,7 @@ foreach (SPOT_FEATURE_GROUPS as $fgKey => $fgDef) {
     $legendFeat[$fgKey] = legend_cookie_list($fgDef['cookie'], spot_features_of($fgKey));
 }
 $legendAccessHide = legend_cookie_list(SPOT_ACCESS_COOKIE, spot_access_cookie_keys());
-$legendDiffs = isset($_COOKIE['legend_diffs'])
-    ? array_intersect(explode(',', $_COOKIE['legend_diffs']), $allDiffs)
-    : $allDiffs;
+$legendDiffs = legend_diffs_selected($allDiffs);
 $legendSizes = isset($_COOKIE['legend_sizes'])
     ? array_intersect(explode(',', $_COOKIE['legend_sizes']), $allSizes)
     : $allSizes;
@@ -133,7 +131,7 @@ if (!empty($_SESSION['spot_error'])) {
         <?php endforeach; ?>
         <hr class="border-secondary my-3">
         <?php
-        $diffColors = ['Anfänger'=>'#54846c','Mittel'=>'#fcc03c','Fortgeschritten'=>'#d83c48','Profi'=>'#242430'];
+        $diffColors = ['Leicht'=>'#54846c','Mittel'=>'#fcc03c','Schwer'=>'#d83c48','Extrem'=>'#242430'];
         foreach ($diffColors as $diff => $color):
             $chk = in_array($diff, $legendDiffs) ? ' checked' : '';
         ?>
@@ -407,10 +405,10 @@ if (!empty($_SESSION['spot_error'])) {
                     <label class="form-label small fw-semibold">Schwierigkeit *</label>
                     <select name="difficulty" class="form-select" required>
                         <option value="" disabled selected>Bitte wählen</option>
-                        <option value="Anfänger">Anfänger</option>
+                        <option value="Leicht">Leicht</option>
                         <option value="Mittel">Mittel</option>
-                        <option value="Fortgeschritten">Fortgeschritten</option>
-                        <option value="Profi">Profi</option>
+                        <option value="Schwer">Schwer</option>
+                        <option value="Extrem">Extrem</option>
                     </select>
                 </div>
 

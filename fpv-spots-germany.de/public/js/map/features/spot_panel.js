@@ -97,10 +97,10 @@ export async function openSpotDetail(spot) {
 
     // Schwierigkeits-Farbe für Badge
     const diffColor = {
-        'Anfänger':      'success',
+        'Leicht':        'success',
         'Mittel':        'warning',
-        'Fortgeschritten': 'danger',
-        'Profi':         'dark',
+        'Schwer':        'danger',
+        'Extrem':        'dark',
     }[spot.difficulty] ?? 'secondary';
 
     const date = new Date(spot.created_at).toLocaleDateString('de-DE', {

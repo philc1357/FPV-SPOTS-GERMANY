@@ -114,7 +114,7 @@ DocumentRoot /pfad/zum/projekt/fpv-spots-germany.de
 - Spot-Kategorien: Bando, Bauwerk, Steinbruch/Tagebau, Feld, Park & Spielplatz, Wald, Windpark, Berge & Aussicht, Sonstige (zentral in `private/php/core/spot_types.php`)
 - Spot-Merkmale (optional, mehrere je Spot, Chips im Formular): 🚁 Geeignet für (Freestyle, Cinematic, Long Range, Racing), 🌳 Am Spot (Dive-Objekte, Enge Gaps, Bäume, Gebäude/Ruine, Freifläche, Indoor), ⚠️ Vorsicht (Wasser, viele Menschen, Straße/Bahn nah, Kamera/Security)
 - 📍 Zugang (optional, je eine Einzelauswahl): Erlaubnis (frei/nötig/unklar), Lage (gut erreichbar/abgelegen), Beste Zeit (jederzeit/nur Wochenende/nur sonntags). Anzeige als Block „Spot-Infos“ im Karten-Panel, auf der Detailseite und im Discord-Embed
-- Schwierigkeitsgrade: Anfänger, Mittel, Fortgeschritten, Profi
+- Schwierigkeitsgrade: Leicht, Mittel, Schwer, Extrem
 - Sichtbarkeit je Spot: Öffentlich, Nur Mitglieder (eingeloggte Nutzer) oder Nur ich (Ersteller); Admins sehen alle Spots. Zentrale Regel in `private/php/core/spot_visibility.php`, Marker-Symbol und Badge für nicht öffentliche Spots
 - Coptergröße je Spot: Tinywhoop, 2–3 Zoll, 4–5 Zoll, 5+ Zoll
 - Filterbare Kartenlegende (Typ, Schwierigkeit, Coptergröße, Sichtbarkeit für Eingeloggte, Merkmale – „Geeignet für“ = mind. eines, „Am Spot“ = alle, „Vorsicht“ = ausblenden – und Zugang – angehakte Werte ausblenden, ohne Angabe bleibt sichtbar; persistiert per Cookie)

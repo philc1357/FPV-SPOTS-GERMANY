@@ -135,7 +135,7 @@ foreach (array_keys($photoFiles) as $idx) {
 
 // Erlaubte Enum-Werte (zentral in core/spot_types.php, muss zum DB-Schema passen)
 $allowedTypes = spot_type_names();
-$allowedDiff  = ['Anfänger', 'Mittel', 'Fortgeschritten', 'Profi'];
+$allowedDiff  = ['Leicht', 'Mittel', 'Schwer', 'Extrem'];
 
 // Validierung
 if (empty($name) || strlen($name) > 100 || strlen($name) < 5) {
@@ -220,11 +220,9 @@ try {
     //   all  ("Am Spot"):       nur Merkmale behalten, die der Spot hat
     //   none ("Vorsicht"):      Merkmale des Spots aus dem Filter nehmen
     // Zugang: ausgeblendete Werte, die der Spot hat, wieder einblenden.
-    $allLegendDiffs = ['Anfänger', 'Mittel', 'Fortgeschritten', 'Profi'];
+    $allLegendDiffs = ['Leicht', 'Mittel', 'Schwer', 'Extrem'];
     $hiddenTypes = array_values(array_diff(legend_cookie_list('legend_types_hidden', $allowedTypes), [$spotType]));
-    $legendDiffs = isset($_COOKIE['legend_diffs'])
-        ? array_values(array_intersect(explode(',', $_COOKIE['legend_diffs']), $allLegendDiffs))
-        : $allLegendDiffs;
+    $legendDiffs = legend_diffs_selected($allLegendDiffs);
 
     if (!in_array($difficulty, $legendDiffs, true)) {
         $legendDiffs[] = $difficulty;

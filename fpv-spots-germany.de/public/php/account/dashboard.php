@@ -84,8 +84,8 @@ $commentCount = (int)$stmt->fetchColumn();
 $e = static fn($v): string => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
 
 $diffColors = [
-    'Anfänger' => 'success', 'Mittel' => 'warning',
-    'Fortgeschritten' => 'danger', 'Profi' => 'dark',
+    'Leicht' => 'success', 'Mittel' => 'warning',
+    'Schwer' => 'danger', 'Extrem' => 'dark',
 ];
 
 $uploadDir   = __DIR__ . '/../../uploads/imgs/';

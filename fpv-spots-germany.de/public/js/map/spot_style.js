@@ -38,10 +38,10 @@ export function splitFeatures(set) {
 }
 
 export const DIFF_COLORS = {
-    'Anfänger':        '#54846c',
+    'Leicht':          '#54846c',
     'Mittel':          '#fcc03c',
-    'Fortgeschritten': '#d83c48',
-    'Profi':           '#242430',
+    'Schwer':          '#d83c48',
+    'Extrem':          '#242430',
 };
 
 // -------------------------------------------------------------

@@ -132,7 +132,7 @@ if ($method === 'POST') {
 
     // Erlaubte Enum-Werte (serverseitige Validierung – nie nur Client vertrauen!)
     $allowedTypes = spot_type_names();
-    $allowedDiff  = ['Anfänger', 'Mittel', 'Fortgeschritten', 'Profi'];
+    $allowedDiff  = ['Leicht', 'Mittel', 'Schwer', 'Extrem'];
 
     // Validierung
     if (empty($name) || strlen($name) > 100) {
